@@ -62,6 +62,7 @@ export default function ChatDrawer({
   // Handle initial context from external trigger
   useEffect(() => {
     if (initialContext && isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setInput(initialContext)
       // Focus the input
       setTimeout(() => inputRef.current?.focus(), 100)

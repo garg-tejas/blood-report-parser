@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useState, useCallback, useEffect, useRef } from "react"
+import { useState, useEffect, useRef } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Upload, FileText, CheckCircle2, Activity, FileSearch, HeartPulse, Droplets } from "lucide-react"
 
@@ -19,6 +19,8 @@ const processingSteps = [
   { id: 5, label: "Preparing insights", icon: HeartPulse, duration: 1000 },
 ]
 
+const ACCEPTED_TYPES = ["application/pdf", "image/png", "image/jpeg"]
+
 export default function UploadZone({ onUploadComplete, ocrEnabled = false, ocrPassphrase = "" }: UploadZoneProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
@@ -29,12 +31,8 @@ export default function UploadZone({ onUploadComplete, ocrEnabled = false, ocrPa
 
   // Simulate processing steps animation
   useEffect(() => {
-    if (!isProcessing) {
-      setCurrentStep(0)
-      return
-    }
+    if (!isProcessing) return
 
-    setCurrentStep(0)
     const timers: NodeJS.Timeout[] = []
     let cumulativeTime = 0
 
@@ -51,6 +49,7 @@ export default function UploadZone({ onUploadComplete, ocrEnabled = false, ocrPa
   }, [isProcessing])
 
   const processFile = async (file: File) => {
+    setCurrentStep(0)
     setIsProcessing(true)
     setFileName(file.name)
     setError(null)
@@ -100,18 +99,18 @@ export default function UploadZone({ onUploadComplete, ocrEnabled = false, ocrPa
     }
   }
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
+  const handleDrop = (e: React.DragEvent) => {
     e.preventDefault()
     setIsDragging(false)
     setError(null)
 
     const file = e.dataTransfer.files[0]
-    if (file && (file.type === "application/pdf" || file.type.startsWith("image/"))) {
+    if (file && ACCEPTED_TYPES.includes(file.type)) {
       processFile(file)
     } else {
-      setError("Invalid file type. Please upload a PDF or image file.")
+      setError("Invalid file type. Please upload a PDF, PNG or JPEG file.")
     }
-  }, [])
+  }
 
   const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]

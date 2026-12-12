@@ -23,7 +23,8 @@ export function OcrUnlockDialog({ open, onOpenChange, onUnlocked }: OcrUnlockDia
   const [cooldownSeconds, setCooldownSeconds] = useState(0)
   const [showPassword, setShowPassword] = useState(false)
 
-  // Hydrate cooldown from sessionStorage
+  // Hydrate cooldown from sessionStorage (client-only)
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (typeof window === "undefined") return
     const stored = window.sessionStorage.getItem(COOLDOWN_STORAGE_KEY)
@@ -37,6 +38,7 @@ export function OcrUnlockDialog({ open, onOpenChange, onUnlocked }: OcrUnlockDia
       }
     }
   }, [])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Countdown effect
   useEffect(() => {

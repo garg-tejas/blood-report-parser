@@ -52,7 +52,8 @@ export default function Home() {
   // Storage key for persisting results
   const STORAGE_KEY = "bloodparser_results"
 
-  // Load saved results on mount
+  // Load saved results on mount (client-only storage; reading during render would break hydration)
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     try {
       const savedData = localStorage.getItem(STORAGE_KEY)
@@ -87,6 +88,7 @@ export default function Home() {
       // ignore
     }
   }, [])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Save results when they change
   useEffect(() => {

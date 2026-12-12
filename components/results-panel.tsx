@@ -6,7 +6,7 @@ import {
   AlertCircle, CheckCircle, AlertTriangle, Beaker, Flame, Shield,
   ChevronDown, ArrowRight, MessageCircle
 } from "lucide-react"
-import { useState, useMemo, useEffect } from "react"
+import { useState, useMemo } from "react"
 
 export interface Test {
   id: string
@@ -217,8 +217,7 @@ export default function ResultsPanel({
   selectedTest,
   hoveredTest
 }: ResultsPanelProps) {
-  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set())
-  const [hasInitialized, setHasInitialized] = useState(false)
+  const [userExpanded, setUserExpanded] = useState<Set<string> | null>(null)
 
   // Parse the data
   const tests: Test[] = useMemo(() => {
@@ -257,23 +256,19 @@ export default function ResultsPanel({
     return { totalTests, abnormalTests, borderlineTests, normalTests, healthScore: Math.max(0, Math.min(100, healthScore)) }
   }, [tests])
 
-  // Auto-expand categories with abnormal results on mount
-  useEffect(() => {
-    if (!hasInitialized && Object.keys(categorizedTests).length > 0) {
-      const initialExpanded = new Set<string>()
-      Object.entries(categorizedTests).forEach(([category, categoryTests], idx) => {
-        if (idx === 0 || categoryTests.some(t => t.status === "abnormal")) {
-          initialExpanded.add(category)
-        }
-      })
-      setExpandedCategories(initialExpanded)
-      setHasInitialized(true)
-    }
-  }, [categorizedTests, hasInitialized])
+  // Categories open by default: the first one and any with abnormal results
+  const defaultExpanded = useMemo(() => {
+    const open = new Set<string>()
+    Object.entries(categorizedTests).forEach(([category, categoryTests], idx) => {
+      if (idx === 0 || categoryTests.some((t) => t.status === "abnormal")) open.add(category)
+    })
+    return open
+  }, [categorizedTests])
+  const expandedCategories = userExpanded ?? defaultExpanded
 
   const toggleCategory = (category: string) => {
-    setExpandedCategories((prev) => {
-      const newSet = new Set(prev)
+    setUserExpanded((prev) => {
+      const newSet = new Set(prev ?? defaultExpanded)
       if (newSet.has(category)) {
         newSet.delete(category)
       } else {
