@@ -1,3 +1,5 @@
+overrides:
+  dompurify: 3.5.1
 allowBuilds:
   core-js: false
   unrs-resolver: false
