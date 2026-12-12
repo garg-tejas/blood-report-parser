@@ -1,162 +1,75 @@
-# BloodParser - AI-Powered Medical Report Dashboard
+# BloodParser
 
-BloodParser is a full-stack medical analytics dashboard that processes lab reports through an AI-powered OCR and analysis pipeline. Users can upload PDFs or images of blood test results, and the system automatically extracts, categorizes, and visualizes biomarkers in an interactive interface.
+Upload a lab report (PDF, PNG or JPEG) and get its blood-test parameters extracted, validated, categorised and visualised, with a context-aware assistant for follow-up questions.
 
-The primary pipeline uses **GLM-OCR** for document parsing, followed by **Gemini** for structured extraction. For quick setup and free-tier usage, the app also supports a direct **Gemini Vision** fallback path.
-
----
-
-## Demo
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind 4 · Framer Motion · Gemini (`@google/generative-ai`) · GLM-OCR (Z.ai) · Vercel
 
 ![Demo](./docs/media/demo.webp)
 
-- Live demo: [blood-parser.vercel.app](https://blood-parser.vercel.app/)
+Live demo: [blood-parser.vercel.app](https://blood-parser.vercel.app/)
 
-Sample report inputs available in this repo:
-
-| CBC                                            | CMP                                            | Thyroid                                                        |
-| ---------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------- |
+| CBC | CMP | Thyroid |
+| --- | --- | --- |
 | ![CBC sample](./sample%20reports/cbc-test.png) | ![CMP sample](./sample%20reports/cmp-test.png) | ![Thyroid sample](./sample%20reports/thyroid-profile-test.png) |
 
----
+## Extraction pipeline
 
-## Features
+Two interchangeable paths run behind `POST /api/analyze`:
 
-- **Comprehensive Report Support**
-  - Supports 15+ common blood-test panel/layout variations (CBC, CMP, Lipid, LFT, KFT, Thyroid, Coagulation, Electrolytes, and more)
-  - Accepts **PDF** and **image formats** (JPG, PNG) up to 10MB
-  - Dual processing paths:
-    - **OCR mode (primary):** GLM-OCR -> Gemini text extraction (secure-mode gated)
-    - **Vision mode (fallback):** Gemini multimodal extraction (free-tier friendly)
-  - Automatically groups tests into logical clinical categories
+- **Vision mode (default):** the file goes to a Gemini multimodal model with a structured-JSON extraction prompt.
+- **OCR mode (passphrase-gated):** GLM-OCR layout parsing produces markdown and HTML tables, and a Gemini text model extracts the rows. OCR calls retry with exponential backoff on 429, 5xx and network errors.
 
-- **Smart Health Insights**
-  - Left panel: animated biomarker cards grouped by category
-  - Right panel: contextual interpretations that update on hover/click
-  - Includes plain-language definitions, range comparisons, implications, and related markers
+Whichever path ran, the model's output is treated as untrusted and validated in `lib/extraction.ts`:
 
-- **Health Score Overview**
-  - Aggregates biomarkers into a single **Health Score** (0-100)
-  - Shows normal, borderline, and abnormal counts with a radial gauge
+- **Status is recomputed, not trusted.** Each row's value is compared with its reference range (`12-15`, `4,000 – 11,000`, `<5`, `>=3`, with exclusive and inclusive bounds). A computed High/Low/Normal overrides the model's label. The label is used only when the range or value is non-numeric, and rows with no trustworthy status are dropped and reported as `skipped`.
+- **Robust JSON extraction.** A string-aware balanced-brace scanner pulls the JSON out of fenced or chatty output, and truncated or invalid output maps to a specific user-facing error.
+- **Schema coercion.** Names and values are required, fields are trimmed and length-bounded, and categories are checked against the fixed taxonomy.
+- **Content-based upload checks.** Files are identified by magic bytes (`%PDF-`, PNG and JPEG signatures), not the client-declared type. Size is capped at 4 MB.
 
-- **Context-Aware AI Assistant**
-  - Slide-up chat UI with full-screen mode
-  - Receives full report context plus selected biomarker context
-  - Answers test-specific questions in patient-friendly language
+## Security and privacy
 
-- **Modern UI / UX**
-  - Responsive split-pane layout on desktop, stacked/mobile-optimized layout on phones
-  - Motion-rich interactions built with Framer Motion
+- **No report data in logs.** Server logs carry only the error class, never filenames, OCR text or model output.
+- **One OCR access gate.** `/api/verify-ocr` and the OCR branch of `/api/analyze` share `checkOcrPassphrase`: constant-time comparison over SHA-256 digests, so length is not leaked, and a per-IP lockout after a wrong guess.
+- **Rate limits** on `/api/analyze` and `/api/chat` (per IP, configurable).
+- **Prompt-injection fencing.** Report text, test data and the user's question sit inside delimited blocks that the prompts mark as data, not instructions. Chat inputs are length-limited (2,000-character messages, 20,000-character context).
+- **Generic error responses.** Failures return fixed messages and never the underlying exception text.
 
----
+## Application
 
-## Technical Highlights
+- Biomarker cards grouped by clinical category, with a detail panel that updates on hover or click
+- A weighted 0-100 health score, `(total − 1.5·abnormal − 0.5·borderline) / total`, with a radial gauge
+- A slide-up chat assistant that receives the full report and the selected biomarker
+- Responsive split-pane layout on desktop and a stacked layout on mobile
+- Results persist in `localStorage` for 24 hours
 
-- **Resilient dual pipeline:** `/api/analyze` dynamically switches between OCR-first and vision-first flows; OCR calls use retry logic with exponential backoff (`1s`, `2s`, `4s`) on transient failures.
-- **Weighted health score algorithm:** `components/results-panel.tsx` computes `healthScore = ((total - abnormal*1.5 - borderline*0.5) / total) * 100`, then clamps to `0-100`.
-- **Secure OCR access with abuse controls:** `/api/verify-ocr` uses timing-safe passphrase comparison, per-IP cooldown tracking, and a 60-second lockout after failed attempts.
-
----
-
-## Tech Stack
-
-- **Frontend**
-  - [Next.js 16](https://nextjs.org/) (App Router)
-  - [React 19](https://react.dev/)
-  - [Tailwind CSS 4](https://tailwindcss.com/)
-  - [Framer Motion](https://www.framer.com/motion/)
-  - [Radix UI](https://www.radix-ui.com/) primitives
-  - [lucide-react](https://lucide.dev/)
-  - [react-markdown](https://github.com/remarkjs/react-markdown) + `remark-gfm`
-
-- **Backend / AI**
-  - Next.js API routes (`app/api/*`)
-  - [@google/generative-ai](https://github.com/google-gemini/generative-ai-js) for extraction + chat
-  - [GLM-OCR (Z.ai)](https://huggingface.co/zai-org/GLM-OCR) via `layout_parsing` API
-
-- **Tooling & Deployment**
-  - Node.js 22+
-  - pnpm
-  - [Vercel](https://vercel.com/)
-
----
-
-## Getting Started
-
-### 1. Clone the repository
+## Quality gates
 
 ```bash
-git clone https://github.com/garg-tejas/blood-report-parser.git
-cd blood-report-parser
+pnpm lint && pnpm exec tsc --noEmit && pnpm test && pnpm build
 ```
 
-### 2. Install dependencies
+20 tests run offline with Node's built-in runner and need no keys or network. They cover range parsing, status computation, JSON extraction, row validation, upload sniffing, the OCR access gate and the rate limiter. CI runs lint, type-check, tests and `pnpm audit --prod`.
+
+## Setup
 
 ```bash
 pnpm install
+cp .env.example .env     # GEMINI_API_KEY is enough to start
+pnpm dev                 # http://localhost:3000
 ```
 
-### 3. Configure environment variables
+Add `ZAI_API_KEY` and `OCR_PASSPHRASE` to enable OCR mode. Optional: `GEMINI_TEXT_MODEL`, `GEMINI_VISION_MODEL`, `GEMINI_CHAT_MODEL`, `ANALYZE_RATE_LIMIT`, `CHAT_RATE_LIMIT`.
 
-Copy the example file and add your keys:
+## Layout
 
-```bash
-cp .env.example .env
 ```
-
-Edit `.env` with your values. The app works with only `GEMINI_API_KEY`; add `ZAI_API_KEY` and `OCR_PASSPHRASE` to enable secure OCR mode.
-
-### 4. Start the development server
-
-```bash
-pnpm dev
+app/api/analyze     upload, extraction, validation
+app/api/chat        report-grounded assistant
+app/api/verify-ocr  passphrase check
+lib/extraction.ts   range parsing, status computation, output validation
+lib/upload.ts       content sniffing and size limit
+lib/ocr-access.ts   passphrase gate and lockout
+lib/glm-ocr.ts      GLM-OCR client with retry
+components/         upload, results, insights, chat
+tests/              offline tests
 ```
-
-Open `http://localhost:3000`.
-
----
-
-## Project Structure
-
-```text
-.
-|- app/
-|  |- layout.tsx
-|  |- page.tsx
-|  |- api/
-|  |  |- analyze/route.ts
-|  |  |- chat/route.ts
-|  |  `- verify-ocr/route.ts
-|  `- globals.css
-|- components/
-|  |- upload-zone.tsx
-|  |- results-panel.tsx
-|  |- insights-panel.tsx
-|  |- chat-drawer.tsx
-|  |- ocr-unlock-dialog.tsx
-|  `- ui/*
-|- lib/
-|  |- glm-ocr.ts
-|  `- utils.ts
-|- sample reports/
-|- public/
-`- README.md
-```
-
----
-
-## What I Learned
-
-- OCR-first extraction is noticeably better on dense table-based reports, but fallback vision mode is essential for fast setup and cost control.
-- Lightweight scoring heuristics work best when paired with transparent UI explanations (normal vs borderline vs abnormal) so users can trust the output.
-- Paid model access needs first-class guardrails (timing-safe verification, cooldowns, and client lock states), not just hidden UI toggles.
-
----
-
-## Future Improvements
-
-- Add user accounts with persistent report history
-- Track biomarker trends across multiple uploads
-- Expand support for more specialized panels (hormones, tumor markers, genetics)
-- Export annotated reports to PDF
-- Add multilingual support for international report formats
