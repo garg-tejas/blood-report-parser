@@ -30,6 +30,8 @@ export function checkOcrPassphrase(ip: string, passphrase: string, now = Date.no
 
   if (lastFailure.size >= MAX_TRACKED) {
     for (const [key, at] of lastFailure) if (now - at >= COOLDOWN_MS) lastFailure.delete(key)
+    const oldest = lastFailure.keys().next()
+    if (lastFailure.size >= MAX_TRACKED && !oldest.done) lastFailure.delete(oldest.value)
   }
   lastFailure.set(ip, now)
   return { ok: false, reason: "invalid", retryAfter: COOLDOWN_MS / 1000 }
