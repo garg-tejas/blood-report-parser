@@ -5,7 +5,6 @@ import { Lock, Eye, EyeOff } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { useToast } from "@/components/ui/use-toast"
 
 interface OcrUnlockDialogProps {
   open: boolean
@@ -16,7 +15,6 @@ interface OcrUnlockDialogProps {
 const COOLDOWN_STORAGE_KEY = "ocrCooldownUntil"
 
 export function OcrUnlockDialog({ open, onOpenChange, onUnlocked }: OcrUnlockDialogProps) {
-  const { toast } = useToast()
   const [passphrase, setPassphrase] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -76,13 +74,14 @@ export function OcrUnlockDialog({ open, onOpenChange, onUnlocked }: OcrUnlockDia
 
       if (res.ok && data.valid) {
         window.sessionStorage.removeItem(COOLDOWN_STORAGE_KEY)
-        toast({
-          title: "Secure mode activated",
-          description: "Reports will now use the enhanced processing pipeline.",
-        })
         onUnlocked(passphrase)
         setPassphrase("")
         onOpenChange(false)
+        return
+      }
+
+      if (res.status >= 500) {
+        setError(data.error || "Failed to verify phrase. Please try again.")
         return
       }
 

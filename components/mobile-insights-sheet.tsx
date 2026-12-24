@@ -3,14 +3,16 @@
 import { useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { X, Info } from "lucide-react"
+import type { AnalysisResult } from "@/lib/extraction"
+import type { ViewTest } from "@/lib/view-model"
 import InsightsPanel from "./insights-panel"
 
 interface MobileInsightsSheetProps {
   isOpen: boolean
   onClose: () => void
-  selectedTest: any
-  hoveredTest: any
-  allData: any
+  selectedTest: ViewTest | null
+  hoveredTest: ViewTest | null
+  allData: AnalysisResult
   onAskAI?: (context: string) => void
 }
 

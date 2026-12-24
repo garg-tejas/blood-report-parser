@@ -4,9 +4,9 @@ import { useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   X, FileText, Table, FileJson, Printer,
-  Download, Check, Loader2, FileDown
+  Download, Check, Loader2, FileDown, HeartPulse
 } from "lucide-react"
-import { downloadPDF, downloadCSV, downloadJSON, openPrintView, ReportData } from "@/lib/export-utils"
+import { downloadPDF, downloadCSV, downloadFHIR, downloadJSON, openPrintView, ReportData } from "@/lib/export-utils"
 
 interface ExportModalProps {
   isOpen: boolean
@@ -14,7 +14,7 @@ interface ExportModalProps {
   data: ReportData
 }
 
-type ExportFormat = "pdf" | "csv" | "json" | "print"
+type ExportFormat = "pdf" | "csv" | "json" | "fhir" | "print"
 
 const exportOptions = [
   {
@@ -38,6 +38,13 @@ const exportOptions = [
     description: "Raw data for developers",
     icon: FileJson,
     color: "text-primary bg-primary/10 border-primary/20"
+  },
+  {
+    id: "fhir" as const,
+    name: "FHIR R4 Bundle",
+    description: "For health-record software, with LOINC codes",
+    icon: HeartPulse,
+    color: "text-accent bg-accent/10 border-accent/20"
   },
   {
     id: "print" as const,
@@ -69,6 +76,9 @@ export default function ExportModal({ isOpen, onClose, data }: ExportModalProps)
           break
         case "json":
           downloadJSON(data)
+          break
+        case "fhir":
+          downloadFHIR(data)
           break
         case "print":
           openPrintView(data)

@@ -14,6 +14,9 @@ import {
   Lock, Clock, Droplets, Info
 } from "lucide-react"
 import { OcrUnlockDialog } from "@/components/ocr-unlock-dialog"
+import type { AnalysisResult } from "@/lib/extraction"
+import { clearResult, loadResult, saveResult } from "@/lib/saved-results"
+import type { ViewTest } from "@/lib/view-model"
 
 // Organic floating shape component
 function OrganicBlob({ className, delay = 0 }: { className?: string; delay?: number }) {
@@ -38,9 +41,9 @@ function OrganicBlob({ className, delay = 0 }: { className?: string; delay?: num
 
 export default function Home() {
   const [step, setStep] = useState<"upload" | "results">("upload")
-  const [testData, setTestData] = useState<any>(null)
-  const [selectedTest, setSelectedTest] = useState<any>(null)
-  const [hoveredTest, setHoveredTest] = useState<any>(null)
+  const [testData, setTestData] = useState<AnalysisResult | null>(null)
+  const [selectedTest, setSelectedTest] = useState<ViewTest | null>(null)
+  const [hoveredTest, setHoveredTest] = useState<ViewTest | null>(null)
   const [chatOpen, setChatOpen] = useState(false)
   const [chatContext, setChatContext] = useState<string>("")
   const [exportOpen, setExportOpen] = useState(false)
@@ -49,29 +52,17 @@ export default function Home() {
   const [ocrPassphrase, setOcrPassphrase] = useState("")
   const [ocrDialogOpen, setOcrDialogOpen] = useState(false)
 
-  // Storage key for persisting results
-  const STORAGE_KEY = "bloodparser_results"
-
   // Load saved results on mount (client-only storage; reading during render would break hydration)
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     try {
-      const savedData = localStorage.getItem(STORAGE_KEY)
-      if (savedData) {
-        const parsed = JSON.parse(savedData)
-        // Check if data is recent (less than 24 hours old)
-        const savedAt = parsed._savedAt
-        const isRecent = savedAt && (Date.now() - savedAt) < 24 * 60 * 60 * 1000
-        if (isRecent && parsed.tests?.length > 0) {
-          setTestData(parsed)
-          setStep("results")
-        } else {
-          // Clear stale data
-          localStorage.removeItem(STORAGE_KEY)
-        }
+      const saved = loadResult(localStorage)
+      if (saved) {
+        setTestData(saved)
+        setStep("results")
       }
     } catch {
-      // Ignore parse errors
+      // Storage can be blocked; start fresh
     }
   }, [])
 
@@ -90,21 +81,15 @@ export default function Home() {
   }, [])
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  // Save results when they change
-  useEffect(() => {
-    if (testData && testData.tests?.length > 0) {
-      try {
-        const dataToSave = { ...testData, _savedAt: Date.now() }
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave))
-      } catch {
-        // Ignore quota errors
-      }
-    }
-  }, [testData])
-
-  const handleUploadComplete = (data: any) => {
+  const handleUploadComplete = (data: AnalysisResult) => {
     setTestData(data)
     setStep("results")
+    if (data.sample) return
+    try {
+      saveResult(localStorage, data)
+    } catch {
+      // Ignore blocked storage and quota errors
+    }
   }
 
   const handleReset = () => {
@@ -114,21 +99,21 @@ export default function Home() {
     setHoveredTest(null)
     // Clear saved data
     try {
-      localStorage.removeItem(STORAGE_KEY)
+      clearResult(localStorage)
     } catch {
       // Ignore errors
     }
   }
 
-  const handleTestHover = useCallback((test: any) => {
+  const handleTestHover = useCallback((test: ViewTest | null) => {
     setHoveredTest(test)
   }, [])
 
-  const handleTestSelect = useCallback((test: any) => {
+  const handleTestSelect = useCallback((test: ViewTest | null) => {
     setSelectedTest(test)
     setHoveredTest(null)
     // Open mobile insights sheet on mobile devices
-    if (window.innerWidth < 1024) {
+    if (test && window.innerWidth < 1024) {
       setMobileInsightsOpen(true)
     }
   }, [])
@@ -402,6 +387,11 @@ export default function Home() {
                       Your data is processed locally and never stored on our servers.
                       We respect your privacy completely.
                     </p>
+                    <p className="text-sm text-muted-foreground/80 max-w-md mx-auto mt-3">
+                      In on-device mode the image never leaves your browser. In the default AI mode the file is sent
+                      to Google Gemini for extraction (secure mode also uses Z.ai), and chat questions are sent to
+                      Gemini with your results. Results stay in this browser for up to 24 hours. This is not medical advice.
+                    </p>
                   </motion.div>
                 </div>
               </div>
@@ -426,6 +416,7 @@ export default function Home() {
                 <div className="px-4 md:px-6 py-6">
                   <ResultsPanel
                     data={testData}
+                    onAskAI={handleAskAI}
                     onTestSelect={handleTestSelect}
                     onTestHover={handleTestHover}
                     selectedTest={selectedTest}

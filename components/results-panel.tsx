@@ -2,24 +2,17 @@
 
 import { motion, AnimatePresence } from "framer-motion"
 import {
-  Activity, Droplets, Heart, Zap, TrendingUp, TrendingDown,
+  Activity, Droplets, Heart, Zap,
   AlertCircle, CheckCircle, AlertTriangle, Beaker, Flame, Shield,
   ChevronDown, ArrowRight, MessageCircle
 } from "lucide-react"
 import { useState, useMemo } from "react"
-
-export interface Test {
-  id: string
-  name: string
-  value: number
-  unit: string
-  normalRange: { min: number; max: number }
-  status: "normal" | "borderline" | "abnormal"
-  category: string
-}
+import type { AnalysisResult } from "@/lib/extraction"
+import { healthStats, rangeGeometry, toViewTests, type Stats, type ViewTest as Test } from "@/lib/view-model"
 
 interface ResultsPanelProps {
-  data: any
+  data: AnalysisResult
+  onAskAI: (context: string) => void
   onTestSelect: (test: Test | null) => void
   onTestHover: (test: Test | null) => void
   selectedTest: Test | null
@@ -94,15 +87,11 @@ const statusConfig = {
 }
 
 function RangeVisualization({ test, animate = true }: { test: Test; animate?: boolean }) {
-  const { value, normalRange, status } = test
-  const range = normalRange.max - normalRange.min
-  const extendedMin = normalRange.min - range * 0.4
-  const extendedMax = normalRange.max + range * 0.4
-  const totalRange = extendedMax - extendedMin
-
-  const normalStartPercent = ((normalRange.min - extendedMin) / totalRange) * 100
-  const normalWidthPercent = ((normalRange.max - normalRange.min) / totalRange) * 100
-  const valuePercent = Math.max(0, Math.min(100, ((value - extendedMin) / totalRange) * 100))
+  const geometry = rangeGeometry(test)
+  if (!geometry) {
+    return <p className="mt-3 text-[11px] text-muted-foreground">{test.rangeText ? `Reference: ${test.rangeText}` : "No reference range printed"}</p>
+  }
+  const { status } = test
 
   const markerColor = status === "normal"
     ? "bg-success"
@@ -121,8 +110,8 @@ function RangeVisualization({ test, animate = true }: { test: Test; animate?: bo
           transition={{ duration: 0.5, delay: 0.3 }}
           className="absolute h-full bg-success/20 rounded-full"
           style={{
-            left: `${normalStartPercent}%`,
-            width: `${normalWidthPercent}%`
+            left: `${geometry.start}%`,
+            width: `${geometry.width}%`
           }}
         />
       </div>
@@ -130,7 +119,7 @@ function RangeVisualization({ test, animate = true }: { test: Test; animate?: bo
       {/* Value marker */}
       <motion.div
         initial={animate ? { left: "0%", opacity: 0, scale: 0.5 } : false}
-        animate={{ left: `${valuePercent}%`, opacity: 1, scale: 1 }}
+        animate={{ left: `${geometry.marker}%`, opacity: 1, scale: 1 }}
         transition={{ duration: 0.8, ease: [0.34, 1.56, 0.64, 1], delay: 0.2 }}
         className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2"
       >
@@ -140,15 +129,15 @@ function RangeVisualization({ test, animate = true }: { test: Test; animate?: bo
   )
 }
 
-function HealthScoreRing({ score, size = 140 }: { score: number; size?: number }) {
+function HealthScoreRing({ score, label, size = 140 }: { score: number; label: Stats["label"]; size?: number }) {
   const radius = (size - 20) / 2
   const circumference = 2 * Math.PI * radius
   const strokeDashoffset = circumference - (score / 100) * circumference
 
   const getScoreColor = () => {
-    if (score >= 80) return { stroke: "url(#scoreGradientGood)", text: "text-success", label: "Excellent" }
-    if (score >= 60) return { stroke: "url(#scoreGradientOk)", text: "text-warning", label: "Good" }
-    return { stroke: "url(#scoreGradientBad)", text: "text-danger", label: "Needs Attention" }
+    if (label === "Excellent") return { stroke: "url(#scoreGradientGood)", text: "text-success" }
+    if (label === "Good") return { stroke: "url(#scoreGradientOk)", text: "text-warning" }
+    return { stroke: "url(#scoreGradientBad)", text: "text-danger" }
   }
 
   const colors = getScoreColor()
@@ -204,7 +193,7 @@ function HealthScoreRing({ score, size = 140 }: { score: number; size?: number }
         >
           {score}
         </motion.span>
-        <span className="text-[10px] text-muted-foreground uppercase tracking-wider mt-1">{colors.label}</span>
+        <span className="text-[10px] text-muted-foreground uppercase tracking-wider mt-1">{label}</span>
       </div>
     </div>
   )
@@ -212,6 +201,7 @@ function HealthScoreRing({ score, size = 140 }: { score: number; size?: number }
 
 export default function ResultsPanel({
   data,
+  onAskAI,
   onTestSelect,
   onTestHover,
   selectedTest,
@@ -219,21 +209,7 @@ export default function ResultsPanel({
 }: ResultsPanelProps) {
   const [userExpanded, setUserExpanded] = useState<Set<string> | null>(null)
 
-  // Parse the data
-  const tests: Test[] = useMemo(() => {
-    return data.tests?.map((test: any, idx: number) => ({
-      id: `test-${idx}`,
-      name: test.test_name,
-      value: Number.parseFloat(test.value) || 0,
-      unit: test.unit || "",
-      normalRange: {
-        min: Number.parseFloat(test.normal_range?.split("-")[0]) || 0,
-        max: Number.parseFloat(test.normal_range?.split("-")[1]) || 100,
-      },
-      status: test.status === "Normal" ? "normal" : test.status === "High" || test.status === "Low" ? "abnormal" : "borderline",
-      category: test.category || "Other",
-    })) || []
-  }, [data])
+  const tests = useMemo(() => toViewTests(data.tests), [data])
 
   // Group by category
   const categorizedTests = useMemo(() => {
@@ -244,17 +220,8 @@ export default function ResultsPanel({
     }, {})
   }, [tests])
 
-  // Calculate summary stats
-  const stats = useMemo(() => {
-    const totalTests = tests.length
-    const abnormalTests = tests.filter((t) => t.status === "abnormal").length
-    const borderlineTests = tests.filter((t) => t.status === "borderline").length
-    const normalTests = tests.filter((t) => t.status === "normal").length
-    const healthScore = totalTests > 0
-      ? Math.round(((totalTests - abnormalTests * 1.5 - borderlineTests * 0.5) / totalTests) * 100)
-      : 100
-    return { totalTests, abnormalTests, borderlineTests, normalTests, healthScore: Math.max(0, Math.min(100, healthScore)) }
-  }, [tests])
+  const stats = useMemo(() => healthStats(tests), [tests])
+  const criticalTests = tests.filter((t) => t.critical)
 
   // Categories open by default: the first one and any with abnormal results
   const defaultExpanded = useMemo(() => {
@@ -297,14 +264,14 @@ export default function ResultsPanel({
       >
         <div className="flex flex-col sm:flex-row items-center gap-6">
           {/* Score Ring */}
-          <HealthScoreRing score={stats.healthScore} />
+          <HealthScoreRing score={stats.score} label={stats.label} />
 
           {/* Stats */}
           <div className="flex-1 w-full">
             <div className="mb-4">
               <h2 className="text-xl font-serif font-medium text-foreground mb-1">Your Results</h2>
               <p className="text-sm text-muted-foreground">
-                {stats.totalTests} biomarkers analyzed from your report
+                {stats.total} biomarkers analyzed from your report
               </p>
             </div>
 
@@ -316,7 +283,7 @@ export default function ResultsPanel({
                 transition={{ delay: 0.4 }}
                 className="p-3 rounded-xl bg-success/10 border border-success/20"
               >
-                <div className="text-2xl font-mono font-bold text-success">{stats.normalTests}</div>
+                <div className="text-2xl font-mono font-bold text-success">{stats.normal}</div>
                 <div className="text-[10px] text-success/80 uppercase tracking-wide font-medium">Normal</div>
               </motion.div>
               <motion.div
@@ -325,19 +292,19 @@ export default function ResultsPanel({
                 transition={{ delay: 0.5 }}
                 className="p-3 rounded-xl bg-warning/10 border border-warning/20"
               >
-                <div className="text-2xl font-mono font-bold text-warning">{stats.borderlineTests}</div>
+                <div className="text-2xl font-mono font-bold text-warning">{stats.borderline}</div>
                 <div className="text-[10px] text-warning/80 uppercase tracking-wide font-medium">Borderline</div>
               </motion.div>
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.6 }}
-                className={`p-3 rounded-xl border ${stats.abnormalTests > 0
+                className={`p-3 rounded-xl border ${stats.abnormal > 0
                   ? "bg-danger/10 border-danger/30"
                   : "bg-danger/5 border-danger/10"
                   }`}
               >
-                <div className="text-2xl font-mono font-bold text-danger">{stats.abnormalTests}</div>
+                <div className="text-2xl font-mono font-bold text-danger">{stats.abnormal}</div>
                 <div className="text-[10px] text-danger/80 uppercase tracking-wide font-medium">Abnormal</div>
               </motion.div>
             </div>
@@ -345,9 +312,36 @@ export default function ResultsPanel({
         </div>
       </motion.div>
 
+      {data.sample && (
+        <p role="status" className="p-3 rounded-xl bg-primary/10 border border-primary/20 text-sm text-foreground/80">
+          Sample data from fictional lab reports, not a real patient.
+        </p>
+      )}
+
+      {/* Critical values */}
+      {criticalTests.length > 0 && (
+        <div role="alert" className="p-4 rounded-xl bg-danger/15 border-2 border-danger/50">
+          <h4 className="font-serif font-medium text-danger text-base mb-1">Contact a doctor now</h4>
+          <p className="text-sm text-foreground/80 leading-relaxed">
+            {criticalTests.map((t) => `${t.name} ${t.value} ${t.unit}`.trim()).join(", ")}{" "}
+            {criticalTests.length > 1 ? "are" : "is"} in the range where labs phone the result through as urgent. Check
+            the numbers against your original report and seek medical advice today.
+          </p>
+        </div>
+      )}
+
+      {/* Rows that failed validation */}
+      {data.skipped > 0 && (
+        <div role="status" className="p-4 rounded-xl bg-warning/10 border border-warning/30 text-sm text-foreground/80">
+          {data.skipped} row{data.skipped > 1 ? "s" : ""} could not be read reliably and {data.skipped > 1 ? "are" : "is"} not
+          shown{data.skipped_names.length > 0 ? `: ${data.skipped_names.join(", ")}` : ""}. Check{" "}
+          {data.skipped > 1 ? "them" : "it"} on your original report.
+        </div>
+      )}
+
       {/* Attention Alert */}
       <AnimatePresence>
-        {stats.abnormalTests > 0 && (
+        {stats.abnormal > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 10, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -361,11 +355,13 @@ export default function ResultsPanel({
               <div className="flex-1 min-w-0">
                 <h4 className="font-serif font-medium text-danger text-base mb-1">Attention Required</h4>
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  {stats.abnormalTests} test{stats.abnormalTests > 1 ? 's' : ''} outside normal range.
+                  {stats.abnormal} test{stats.abnormal > 1 ? 's' : ''} outside normal range.
                   Click on any test card to see detailed insights.
                 </p>
               </div>
-              <button className="flex items-center gap-2 px-4 py-2 rounded-xl bg-danger/10 hover:bg-danger/20 text-danger text-sm font-medium transition-all flex-shrink-0 border border-danger/20">
+              <button
+                onClick={() => onAskAI("Explain all my abnormal results")}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-danger/10 hover:bg-danger/20 text-danger text-sm font-medium transition-all flex-shrink-0 border border-danger/20">
                 <MessageCircle className="w-4 h-4" />
                 Ask AI
               </button>
@@ -502,7 +498,8 @@ export default function ResultsPanel({
                               className="mt-3 flex items-center justify-between text-[10px]"
                             >
                               <span className={`${testConfig.color} font-medium`}>
-                                {testConfig.label}
+                                {test.direction === "high" ? "High" : test.direction === "low" ? "Low" : testConfig.label}
+                                {test.verified ? "" : " (as reported, not checked)"}
                               </span>
                               <span className="flex items-center gap-1 text-primary font-medium">
                                 View details <ArrowRight className="w-3 h-3" />

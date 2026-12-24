@@ -7,25 +7,18 @@ import {
   Shield, Beaker, Droplet, MessageCircle
 } from "lucide-react"
 import { useMemo } from "react"
-
-interface Test {
-  id: string
-  name: string
-  value: number
-  unit: string
-  normalRange: { min: number; max: number }
-  status: "normal" | "borderline" | "abnormal"
-  category: string
-}
+import { identifyAnalyte } from "@/lib/analytes"
+import type { AnalysisResult } from "@/lib/extraction"
+import { rangeGeometry, type ViewTest as Test } from "@/lib/view-model"
 
 interface InsightsPanelProps {
   selectedTest: Test | null
   hoveredTest: Test | null
-  allData: any
+  allData: AnalysisResult
   onAskAI?: (context: string) => void
 }
 
-// Comprehensive test definitions database
+// Explanations by analyte id (see lib/analytes.ts)
 const testDefinitions: Record<string, {
   definition: string
   purpose: string
@@ -34,7 +27,7 @@ const testDefinitions: Record<string, {
   tips: string[]
   icon: any
 }> = {
-  "WBC": {
+  wbc: {
     definition: "White Blood Cells (Leukocytes) are immune cells that help fight infections, viruses, and foreign invaders in your body.",
     purpose: "Measures immune system health and ability to fight infections.",
     implications: {
@@ -46,7 +39,7 @@ const testDefinitions: Record<string, {
     tips: ["Stay well-rested", "Manage stress levels", "Maintain good hygiene"],
     icon: Shield
   },
-  "RBC": {
+  rbc: {
     definition: "Red Blood Cells (Erythrocytes) carry oxygen from your lungs to all tissues and organs throughout your body.",
     purpose: "Evaluates oxygen-carrying capacity and overall blood health.",
     implications: {
@@ -58,7 +51,7 @@ const testDefinitions: Record<string, {
     tips: ["Eat iron-rich foods", "Stay hydrated", "Consider B12 and folate"],
     icon: Droplet
   },
-  "Hemoglobin": {
+  hemoglobin: {
     definition: "Hemoglobin is the iron-rich protein in red blood cells responsible for carrying oxygen throughout your body.",
     purpose: "Primary indicator for diagnosing anemia and blood disorders.",
     implications: {
@@ -70,7 +63,7 @@ const testDefinitions: Record<string, {
     tips: ["Include lean meats and leafy greens", "Vitamin C helps iron absorption", "Avoid tea/coffee with meals"],
     icon: Heart
   },
-  "Hematocrit": {
+  hematocrit: {
     definition: "Hematocrit measures the percentage of your blood volume that consists of red blood cells.",
     purpose: "Helps diagnose anemia, dehydration, and other blood conditions.",
     implications: {
@@ -82,7 +75,7 @@ const testDefinitions: Record<string, {
     tips: ["Monitor hydration levels", "Regular exercise helps"],
     icon: Activity
   },
-  "Platelets": {
+  platelets: {
     definition: "Platelets (Thrombocytes) are small blood cells essential for clotting and wound healing.",
     purpose: "Evaluates blood clotting ability and bleeding risk.",
     implications: {
@@ -94,7 +87,7 @@ const testDefinitions: Record<string, {
     tips: ["Avoid excessive alcohol", "Report unusual bruising", "Some medications affect platelets"],
     icon: Shield
   },
-  "Glucose": {
+  glucose: {
     definition: "Blood glucose measures the amount of sugar in your blood, your body's primary energy source.",
     purpose: "Screens for diabetes and monitors blood sugar control.",
     implications: {
@@ -106,7 +99,7 @@ const testDefinitions: Record<string, {
     tips: ["Limit refined sugars", "Regular physical activity", "Eat balanced meals"],
     icon: Activity
   },
-  "Cholesterol": {
+  cholesterol: {
     definition: "Total cholesterol measures all types of cholesterol in your blood, important for heart health assessment.",
     purpose: "Evaluates cardiovascular disease risk.",
     implications: {
@@ -118,7 +111,7 @@ const testDefinitions: Record<string, {
     tips: ["Increase fiber intake", "Choose healthy fats", "Regular cardio exercise"],
     icon: Heart
   },
-  "Creatinine": {
+  creatinine: {
     definition: "Creatinine is a waste product from muscle metabolism, filtered by your kidneys.",
     purpose: "Primary marker for kidney function assessment.",
     implications: {
@@ -132,31 +125,16 @@ const testDefinitions: Record<string, {
   },
 }
 
-// Helper to get test info with fallback
+// Matched by analyte, not by substring: "HDL Cholesterol" must not get the text for total cholesterol.
 function getTestInfo(testName: string) {
-  // Try exact match first
-  if (testDefinitions[testName]) return testDefinitions[testName]
-
-  // Try partial match
-  const key = Object.keys(testDefinitions).find(k =>
-    testName.toLowerCase().includes(k.toLowerCase()) ||
-    k.toLowerCase().includes(testName.toLowerCase())
-  )
-
-  return key ? testDefinitions[key] : null
+  const id = identifyAnalyte(testName)?.id
+  return id ? testDefinitions[id] ?? null : null
 }
 
 // Range position indicator component
 function RangeIndicator({ test }: { test: Test }) {
-  const { value, normalRange, status } = test
-  const range = normalRange.max - normalRange.min
-  const extendedMin = normalRange.min - range * 0.4
-  const extendedMax = normalRange.max + range * 0.4
-  const totalRange = extendedMax - extendedMin
-
-  const normalStartPercent = ((normalRange.min - extendedMin) / totalRange) * 100
-  const normalWidthPercent = ((normalRange.max - normalRange.min) / totalRange) * 100
-  const valuePercent = Math.max(0, Math.min(100, ((value - extendedMin) / totalRange) * 100))
+  const geometry = rangeGeometry(test)
+  const { status } = test
 
   return (
     <div className="space-y-3">
@@ -168,40 +146,40 @@ function RangeIndicator({ test }: { test: Test }) {
         <div className="text-right">
           <div className="text-[10px] text-muted-foreground uppercase tracking-wide mb-1">Normal Range</div>
           <div className="text-sm font-medium text-foreground/80">
-            {test.normalRange.min} - {test.normalRange.max} {test.unit}
+            {test.rangeText ? `${test.rangeText} ${test.unit}` : "Not printed"}
           </div>
         </div>
       </div>
 
       {/* Visual gauge */}
-      <div className="relative h-4 bg-muted/30 rounded-full overflow-hidden">
+      {geometry && <div className="relative h-4 bg-muted/30 rounded-full overflow-hidden">
         {/* Low zone */}
         <div
           className="absolute h-full bg-warning/20"
-          style={{ left: 0, width: `${normalStartPercent}%` }}
+          style={{ left: 0, width: `${geometry.start}%` }}
         />
         {/* Normal zone */}
         <div
           className="absolute h-full bg-success/25"
-          style={{ left: `${normalStartPercent}%`, width: `${normalWidthPercent}%` }}
+          style={{ left: `${geometry.start}%`, width: `${geometry.width}%` }}
         />
         {/* High zone */}
         <div
           className="absolute h-full bg-danger/20"
-          style={{ left: `${normalStartPercent + normalWidthPercent}%`, right: 0 }}
+          style={{ left: `${geometry.start + geometry.width}%`, right: 0 }}
         />
 
         {/* Labels */}
         <div className="absolute inset-0 flex items-center px-2 text-[8px] font-medium">
-          <span className="text-warning/70" style={{ width: `${normalStartPercent}%` }}>LOW</span>
-          <span className="text-success/70 text-center" style={{ width: `${normalWidthPercent}%` }}>NORMAL</span>
-          <span className="text-danger/70 text-right flex-1">HIGH</span>
+          <span className="text-warning/70" style={{ width: `${geometry.start}%` }}>{geometry.start > 12 ? "LOW" : ""}</span>
+          <span className="text-success/70 text-center" style={{ width: `${geometry.width}%` }}>NORMAL</span>
+          <span className="text-danger/70 text-right flex-1">{geometry.start + geometry.width < 88 ? "HIGH" : ""}</span>
         </div>
 
         {/* Value marker */}
         <motion.div
           initial={{ left: "0%", scale: 0 }}
-          animate={{ left: `${valuePercent}%`, scale: 1 }}
+          animate={{ left: `${geometry.marker}%`, scale: 1 }}
           transition={{ duration: 0.6, ease: "easeOut", delay: 0.2 }}
           className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-10"
         >
@@ -212,29 +190,29 @@ function RangeIndicator({ test }: { test: Test }) {
             </div>
           </div>
         </motion.div>
-      </div>
+      </div>}
     </div>
   )
 }
 
 // Health Summary Component (shown when no test is selected)
-function HealthSummary({ allData }: { allData: any }) {
+function HealthSummary({ allData }: { allData: AnalysisResult }) {
   const analysis = useMemo(() => {
-    const tests = allData.tests || []
+    const tests = allData.tests
     const totalTests = tests.length
-    const abnormal = tests.filter((t: any) => t.status === "High" || t.status === "Low").length
-    const normal = tests.filter((t: any) => t.status === "Normal").length
+    const abnormal = tests.filter((t) => t.status === "High" || t.status === "Low").length
+    const normal = tests.filter((t) => t.status === "Normal").length
 
     // Group by category
     const categories: Record<string, { total: number; abnormal: number }> = {}
-    tests.forEach((t: any) => {
+    tests.forEach((t) => {
       const cat = t.category || "Other"
       if (!categories[cat]) categories[cat] = { total: 0, abnormal: 0 }
       categories[cat].total++
       if (t.status === "High" || t.status === "Low") categories[cat].abnormal++
     })
 
-    const abnormalTests = tests.filter((t: any) => t.status === "High" || t.status === "Low")
+    const abnormalTests = tests.filter((t) => t.status === "High" || t.status === "Low")
 
     return { totalTests, abnormal, normal, categories, abnormalTests }
   }, [allData])
@@ -353,7 +331,7 @@ function HealthSummary({ allData }: { allData: any }) {
             Tests Requiring Attention
           </h4>
           <div className="space-y-1.5">
-            {analysis.abnormalTests.slice(0, 4).map((test: any, idx: number) => (
+            {analysis.abnormalTests.slice(0, 4).map((test, idx) => (
               <div key={idx} className="flex items-center justify-between text-sm">
                 <span className="text-foreground/80">{test.test_name}</span>
                 <span className={`text-xs px-2 py-0.5 rounded ${test.status === "High" ? "bg-danger/20 text-danger" : "bg-warning/20 text-warning"
@@ -402,8 +380,8 @@ function TestDetails({ test, onAskAI }: { test: Test; onAskAI?: (context: string
   const getStatusImplication = () => {
     if (!testInfo) return null
     if (test.status === "normal") return testInfo.implications.normal
-    if (test.value > test.normalRange.max) return testInfo.implications.high
-    return testInfo.implications.low
+    if (!test.direction) return null
+    return testInfo.implications[test.direction]
   }
 
   return (
@@ -464,7 +442,9 @@ function TestDetails({ test, onAskAI }: { test: Test; onAskAI?: (context: string
         <div className="flex items-center gap-2 mb-2">
           {test.status === "normal" ? (
             <CheckCircle className="w-4 h-4 text-success" />
-          ) : test.value > test.normalRange.max ? (
+          ) : test.status === "borderline" ? (
+            <AlertCircle className="w-4 h-4 text-warning" />
+          ) : test.direction === "high" ? (
             <TrendingUp className="w-4 h-4 text-danger" />
           ) : (
             <TrendingDown className="w-4 h-4 text-warning" />
@@ -475,9 +455,21 @@ function TestDetails({ test, onAskAI }: { test: Test; onAskAI?: (context: string
           {getStatusImplication() || (
             test.status === "normal"
               ? "Your result is within the healthy range."
-              : `Your result is ${test.value > test.normalRange.max ? "above" : "below"} the normal range. Consider discussing with your healthcare provider.`
+              : test.status === "borderline"
+                ? "Your result is within the reference range but close to its limit."
+                : `Your result is ${test.direction === "high" ? "above" : "below"} the normal range. Consider discussing with your healthcare provider.`
           )}
         </p>
+        {test.critical && (
+          <p className="text-sm text-danger font-medium mt-2">
+            This value is critically {test.critical}. Contact a doctor today.
+          </p>
+        )}
+        {!test.verified && (
+          <p className="text-[10px] text-muted-foreground mt-2">
+            The status is the report&apos;s own label. It could not be checked against a reference range.
+          </p>
+        )}
         {test.status !== "normal" && (
           <p className="text-[10px] text-muted-foreground mt-2 italic">
             Always consult your healthcare provider for proper interpretation.

@@ -1,5 +1,10 @@
 /** Validation of model-extracted blood test rows; pure, no model or network dependency. */
 
+import { criticalLevel } from "./critical-values.ts"
+import { CATEGORIES, isPlausibleRange } from "./analytes.ts"
+
+export { CATEGORIES }
+
 export type TestStatus = "Normal" | "High" | "Low"
 
 export interface BloodTest {
@@ -9,40 +14,48 @@ export interface BloodTest {
   normal_range: string
   status: TestStatus
   category: string
+  /** "computed" from value and range, or "reported" when only the source's own label was available. */
+  status_source: "computed" | "reported"
+  /** Set when the value is past a published critical-call limit. */
+  critical: "low" | "high" | null
 }
 
-export const CATEGORIES = [
-  "Complete Blood Count",
-  "Metabolic Panel",
-  "Lipid Profile",
-  "Liver Function",
-  "Kidney Function",
-  "Thyroid Function",
-  "Vitamins & Minerals",
-  "Other",
-] as const
+export interface AnalysisResult {
+  tests: BloodTest[]
+  summary: { total: number; normal: number; abnormal: number }
+  skipped: number
+  /** Names of the skipped rows that had one, so a dropped result is never silent. */
+  skipped_names: string[]
+  /** The built-in demo report, not the user's own results. */
+  sample?: boolean
+}
 
 export class ExtractionError extends Error {}
 
-interface Range {
+export interface Range {
   min: number | null
   max: number | null
   minInclusive: boolean
   maxInclusive: boolean
 }
 
-const NUM = String.raw`(\d+(?:\.\d+)?)`
+const NUM = String.raw`([-+]?\d+(?:\.\d+)?)`
+// Western (1,234,567) and Indian (12,34,567) digit grouping; "4,5" is left alone as it may be a decimal comma.
+const GROUPED = /(?<![\d.,])[1-9]\d{0,2}(?:,\d{2,3})*,\d{3}(?![\d,])/g
+// Ranges that differ by sex or age need patient context that is deliberately not extracted.
+const DEMOGRAPHIC = /\b(?:males?|females?|men|women|adults?|child(?:ren)?|infants?|newborns?|pregnan\w*|years?|yrs?)\b|\([mf]\)|\b[mf]\s*[:=]/i
 
 function cleanNumberText(text: string): string {
   return text
     .replace(/[–—−]/g, "-")
-    .replace(/(\d),(\d{3})(?!\d)/g, "$1$2")
+    .replace(GROUPED, (n) => n.replace(/,/g, ""))
     .trim()
 }
 
 /** Parses "12-15", "12 to 15", "<5", "<=5", ">3", "≥3"; null when the text is not a usable range. */
 export function parseRange(text: string): Range | null {
   const t = cleanNumberText(text)
+  if (DEMOGRAPHIC.test(t)) return null
 
   const between = t.match(new RegExp(`^${NUM}\\s*(?:-|to)\\s*${NUM}`, "i"))
   if (between) {
@@ -51,9 +64,9 @@ export function parseRange(text: string): Range | null {
     return min <= max ? { min, max, minInclusive: true, maxInclusive: true } : null
   }
 
-  const upper = t.match(new RegExp(`^(<=|≤|<|up to|less than)\\s*${NUM}`, "i"))
+  const upper = t.match(new RegExp(`^(<=|≤|<|up\\s?to|less than)\\s*${NUM}`, "i"))
   if (upper) {
-    const inclusive = /^(<=|≤|up to)/i.test(upper[1])
+    const inclusive = /^(<=|≤|up)/i.test(upper[1])
     return { min: null, max: Number(upper[2]), minInclusive: true, maxInclusive: inclusive }
   }
 
@@ -66,17 +79,38 @@ export function parseRange(text: string): Range | null {
   return null
 }
 
-/** High/Low/Normal from a plain numeric value and its range; null when it cannot be decided. */
-export function computeStatus(value: string, normalRange: string): TestStatus | null {
+/** A plain numeric result ("12.5", "7,500", "1,50,000"), or null. */
+export function parseValue(value: string): number | null {
   const cleaned = cleanNumberText(value)
-  if (!/^-?\d+(?:\.\d+)?$/.test(cleaned)) return null
+  return /^[-+]?\d+(?:\.\d+)?$/.test(cleaned) ? Number(cleaned) : null
+}
+
+/** High/Low/Normal from a value and its range; null when it cannot be decided. */
+export function computeStatus(value: string, normalRange: string): TestStatus | null {
   const range = parseRange(normalRange)
   if (!range) return null
 
-  const n = Number(cleaned)
+  const n = parseValue(value)
+  if (n === null) return censoredStatus(value, range)
+
   if (range.min !== null && (range.minInclusive ? n < range.min : n <= range.min)) return "Low"
   if (range.max !== null && (range.maxInclusive ? n > range.max : n >= range.max)) return "High"
   return "Normal"
+}
+
+/** Results past the analyser's limit ("<0.01", ">1000"), decided only when every possible value agrees. */
+function censoredStatus(value: string, { min, max }: Range): TestStatus | null {
+  const m = cleanNumberText(value).match(/^([<>])\s*(\d+(?:\.\d+)?)$/)
+  if (!m) return null
+  const limit = Number(m[2])
+  if (m[1] === "<") {
+    if (min !== null && limit <= min) return "Low"
+    if (min === null && max !== null && limit <= max) return "Normal"
+  } else {
+    if (max !== null && limit >= max) return "High"
+    if (max === null && min !== null && limit >= min) return "Normal"
+  }
+  return null
 }
 
 function text(value: unknown, limit: number): string {
@@ -92,8 +126,16 @@ function modelStatus(value: unknown): TestStatus | null {
   return null
 }
 
+/** Splits a trailing flag or repeated unit off a numeric result: "12.5 H", "*57.5", "9.8 g/dL". */
+function cleanValue(raw: string, unit: string): string {
+  let v = raw.replace(/^\*+\s*|\s*\*+$/g, "")
+  if (unit && v.toLowerCase().endsWith(unit.toLowerCase())) v = v.slice(0, -unit.length).trim()
+  const flagged = v.match(/^([<>]?\s*[-+]?[\d.,]+)\s*(?:\(?(?:H|L|high|low)\)?)$/i)
+  return flagged ? flagged[1] : v || raw
+}
+
 /**
- * One validated row, or null when it lacks a name, a value, or any trustworthy status.
+ * One validated row, or null when it lacks a name, a value, a believable range, or any trustworthy status.
  * A status computed from the value and reference range takes precedence over the model's label.
  */
 export function normaliseTest(raw: unknown): BloodTest | null {
@@ -101,29 +143,35 @@ export function normaliseTest(raw: unknown): BloodTest | null {
   const row = raw as Record<string, unknown>
 
   const test_name = text(row.test_name, 120)
-  const value = text(row.value, 40)
-  if (!test_name || !value) return null
+  const unit = text(row.unit, 30)
+  const rawValue = text(row.value, 40)
+  if (!test_name || !rawValue) return null
+  const value = cleanValue(rawValue, unit)
 
   const normal_range = text(row.normal_range, 60)
-  const status = computeStatus(value, normal_range) ?? modelStatus(row.status)
+  const range = parseRange(normal_range)
+  // A misread range makes the status meaningless, so the row is reported as unreadable instead.
+  if (range && !isPlausibleRange(test_name, unit, range)) return null
+
+  const computed = computeStatus(value, normal_range)
+  const status = computed ?? modelStatus(row.status)
   if (!status) return null
 
   const category = text(row.category, 60)
   return {
     test_name,
     value,
-    unit: text(row.unit, 30),
+    unit,
     normal_range,
     status,
     category: (CATEGORIES as readonly string[]).includes(category) ? category : "Other",
+    status_source: computed ? "computed" : "reported",
+    critical: criticalLevel(test_name, parseValue(value), unit),
   }
 }
 
-/** First balanced top-level JSON object or array in `raw`, tolerating fences and surrounding prose. */
-export function extractJson(raw: string): unknown {
-  const start = raw.search(/[{[]/)
-  if (start < 0) throw new ExtractionError("No JSON found in model output")
-
+/** End index of the balanced JSON value opening at `start`, or -1 when it never closes. */
+function balancedEnd(raw: string, start: number): number {
   const open = raw[start]
   const close = open === "{" ? "}" : "]"
   let depth = 0
@@ -138,15 +186,45 @@ export function extractJson(raw: string): unknown {
       else if (ch === '"') inString = false
     } else if (ch === '"') inString = true
     else if (ch === open) depth++
-    else if (ch === close && --depth === 0) {
-      try {
-        return JSON.parse(raw.slice(start, i + 1))
-      } catch {
-        throw new ExtractionError("Model output was not valid JSON")
-      }
-    }
+    else if (ch === close && --depth === 0) return i
   }
-  throw new ExtractionError("Model output was truncated")
+  return -1
+}
+
+const holdsRows = (data: unknown): boolean =>
+  Array.isArray(data)
+    ? data.some((row) => typeof row === "object" && row !== null)
+    : typeof data === "object" && data !== null && "tests" in data
+
+/**
+ * The JSON value that holds test rows, tolerating fences and surrounding prose. Bracketed prose
+ * such as "[1]" before the payload is passed over; without a row payload the first value is returned.
+ */
+export function extractJson(raw: string): unknown {
+  let fallback: { value: unknown } | null = null
+  let failure = "No JSON found in model output"
+
+  for (let from = 0; ; ) {
+    const offset = raw.slice(from).search(/[{[]/)
+    if (offset < 0) break
+    const start = from + offset
+    const end = balancedEnd(raw, start)
+    if (end < 0) {
+      failure = "Model output was truncated"
+      break
+    }
+    try {
+      const value: unknown = JSON.parse(raw.slice(start, end + 1))
+      if (holdsRows(value)) return value
+      fallback ??= { value }
+    } catch {
+      failure = "Model output was not valid JSON"
+    }
+    from = end + 1
+  }
+
+  if (fallback && failure !== "Model output was truncated") return fallback.value
+  throw new ExtractionError(failure)
 }
 
 export const UNREADABLE_MESSAGE =
@@ -154,7 +232,23 @@ export const UNREADABLE_MESSAGE =
 export const NO_TESTS_MESSAGE =
   "No blood test results found in the uploaded file. Please upload a clear image of a blood test report."
 
-export function parseExtraction(raw: string): { tests: BloodTest[]; skipped: number } {
+/** Validates raw rows from any source (vision model, OCR text model, on-device parser). */
+export function buildResult(rows: unknown[]): AnalysisResult {
+  const tests: BloodTest[] = []
+  const skipped_names: string[] = []
+  for (const row of rows) {
+    const parsed = normaliseTest(row)
+    if (parsed) tests.push(parsed)
+    else {
+      const name = text((row as Record<string, unknown> | null)?.test_name, 120)
+      if (name) skipped_names.push(name)
+    }
+  }
+  if (tests.length === 0) throw new ExtractionError(NO_TESTS_MESSAGE)
+  return { tests, summary: summarise(tests), skipped: rows.length - tests.length, skipped_names }
+}
+
+export function parseExtraction(raw: string): AnalysisResult {
   let data: unknown
   try {
     data = extractJson(raw)
@@ -164,10 +258,7 @@ export function parseExtraction(raw: string): { tests: BloodTest[]; skipped: num
 
   const rows = Array.isArray(data) ? data : (data as { tests?: unknown } | null)?.tests
   if (!Array.isArray(rows)) throw new ExtractionError(UNREADABLE_MESSAGE)
-
-  const tests = rows.map(normaliseTest).filter((t): t is BloodTest => t !== null)
-  if (tests.length === 0) throw new ExtractionError(NO_TESTS_MESSAGE)
-  return { tests, skipped: rows.length - tests.length }
+  return buildResult(rows)
 }
 
 export function summarise(tests: BloodTest[]) {

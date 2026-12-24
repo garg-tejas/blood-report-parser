@@ -8,10 +8,12 @@ import {
 } from "lucide-react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
+import type { AnalysisResult } from "@/lib/extraction"
+import { buildChatContext, type ViewTest } from "@/lib/view-model"
 
 interface ChatDrawerProps {
-  testData: any
-  selectedTest: any
+  testData: AnalysisResult
+  selectedTest: ViewTest | null
   isOpen?: boolean
   onOpenChange?: (open: boolean) => void
   initialContext?: string
@@ -62,7 +64,6 @@ export default function ChatDrawer({
   // Handle initial context from external trigger
   useEffect(() => {
     if (initialContext && isOpen) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setInput(initialContext)
       // Focus the input
       setTimeout(() => inputRef.current?.focus(), 100)
@@ -91,30 +92,25 @@ export default function ChatDrawer({
     setIsLoading(true)
 
     try {
-      const context = selectedTest
-        ? `Currently viewing: ${selectedTest.name} (${selectedTest.value} ${selectedTest.unit}, Status: ${selectedTest.status})`
-        : ""
-
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: messageContent,
-          context: `${context}\n\nAll test data: ${JSON.stringify(testData)}`,
+          context: buildChatContext(testData.tests, testData.skipped_names, selectedTest),
+          history: messages.slice(-6),
         }),
       })
 
-      if (!response.ok) throw new Error("Failed to get response")
-
-      const data = await response.json()
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || "I ran into an error. Please try again.")
       setMessages((prev) => [...prev, { role: "assistant", content: data.response }])
     } catch (error) {
-      console.error("Chat error:", error)
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: "I apologize, but I encountered an error. Please try again.",
+          content: error instanceof Error ? error.message : "I ran into an error. Please try again.",
         },
       ])
     } finally {
@@ -329,7 +325,8 @@ export default function ChatDrawer({
                           >
                             {message.role === "assistant" ? (
                               <div className="prose prose-sm max-w-none prose-p:text-foreground/80 prose-headings:text-foreground prose-strong:text-foreground prose-li:text-foreground/80 prose-a:text-primary">
-                                <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
+                                {/* No images: an injected image URL would send report data to another server. */}
+                                <ReactMarkdown remarkPlugins={[remarkGfm]} disallowedElements={["img"]}>{message.content}</ReactMarkdown>
                               </div>
                             ) : (
                               <p className="text-sm text-foreground">{message.content}</p>
@@ -378,6 +375,7 @@ export default function ChatDrawer({
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
                         placeholder="Ask about your results..."
+                        maxLength={2000}
                         className="w-full px-4 py-3 pr-12 rounded-xl bg-muted/50 border border-border focus:border-primary/50 focus:ring-2 focus:ring-primary/20 outline-none transition-all text-sm placeholder:text-muted-foreground"
                         disabled={isLoading}
                       />

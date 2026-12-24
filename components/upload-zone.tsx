@@ -3,10 +3,12 @@
 import type React from "react"
 import { useState, useEffect, useRef } from "react"
 import { motion, AnimatePresence } from "framer-motion"
+import type { AnalysisResult } from "@/lib/extraction"
+import { MAX_UPLOAD_BYTES } from "@/lib/upload"
 import { Upload, FileText, CheckCircle2, Activity, FileSearch, HeartPulse, Droplets } from "lucide-react"
 
 interface UploadZoneProps {
-  onUploadComplete: (data: any) => void
+  onUploadComplete: (data: AnalysisResult) => void
   ocrEnabled?: boolean
   ocrPassphrase?: string
 }
@@ -27,6 +29,7 @@ export default function UploadZone({ onUploadComplete, ocrEnabled = false, ocrPa
   const [fileName, setFileName] = useState<string | null>(null)
   const [currentStep, setCurrentStep] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [onDevice, setOnDevice] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Simulate processing steps animation
@@ -54,9 +57,22 @@ export default function UploadZone({ onUploadComplete, ocrEnabled = false, ocrPa
     setFileName(file.name)
     setError(null)
 
-    if (file.size > 4 * 1024 * 1024) {
+    if (!onDevice && file.size > MAX_UPLOAD_BYTES) {
       setError("File too large. Maximum size is 4MB")
       setIsProcessing(false)
+      return
+    }
+
+    if (onDevice) {
+      try {
+        if (file.type === "application/pdf") throw new Error("On-device mode reads PNG and JPEG images. Turn it off for PDFs.")
+        const { analyzeOnDevice } = await import("@/lib/on-device")
+        onUploadComplete(await analyzeOnDevice(file))
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to read the image on this device.")
+      } finally {
+        setIsProcessing(false)
+      }
       return
     }
 
@@ -77,8 +93,6 @@ export default function UploadZone({ onUploadComplete, ocrEnabled = false, ocrPa
       const contentType = response.headers.get("content-type")
 
       if (!contentType?.includes("application/json")) {
-        const text = await response.text()
-        console.error("Non-JSON response:", text.substring(0, 200))
         throw new Error("Server returned an invalid response. Please try again.")
       }
 
@@ -91,9 +105,8 @@ export default function UploadZone({ onUploadComplete, ocrEnabled = false, ocrPa
       // Small delay to show completion animation
       await new Promise(resolve => setTimeout(resolve, 500))
       onUploadComplete(data)
-    } catch (err: any) {
-      console.error("Upload error:", err)
-      setError(err.message || "Failed to analyze report. Please try again.")
+    } catch (err) {
+      setError((err instanceof Error && err.message) || "Failed to analyze report. Please try again.")
     } finally {
       setIsProcessing(false)
     }
@@ -114,10 +127,17 @@ export default function UploadZone({ onUploadComplete, ocrEnabled = false, ocrPa
 
   const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    // Allow choosing the same file again after an error
+    e.target.value = ""
     setError(null)
     if (file) {
       processFile(file)
     }
+  }
+
+  const handleSample = async () => {
+    const { sampleResult } = await import("@/lib/sample-report")
+    onUploadComplete(sampleResult())
   }
 
   const handleClick = () => {
@@ -292,7 +312,7 @@ export default function UploadZone({ onUploadComplete, ocrEnabled = false, ocrPa
                             ? "text-success"
                             : "text-muted-foreground/50"
                           }`}>
-                          {step.label}
+                          {onDevice && step.id === 1 ? "Opening image on this device" : step.label}
                         </span>
                         {isActive && (
                           <motion.div
@@ -398,6 +418,27 @@ export default function UploadZone({ onUploadComplete, ocrEnabled = false, ocrPa
           </AnimatePresence>
         </div>
       </motion.div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm">
+        <label className="flex items-center gap-2 text-muted-foreground cursor-pointer">
+          <input
+            type="checkbox"
+            checked={onDevice}
+            disabled={isProcessing}
+            onChange={(e) => setOnDevice(e.target.checked)}
+            className="accent-primary"
+          />
+          On-device mode (images only, nothing uploaded)
+        </label>
+        <button
+          type="button"
+          onClick={handleSample}
+          disabled={isProcessing}
+          className="text-primary font-medium hover:underline disabled:opacity-50"
+        >
+          View a sample report
+        </button>
+      </div>
     </div>
   )
 }

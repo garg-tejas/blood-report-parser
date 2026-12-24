@@ -1,0 +1,94 @@
+{
+  "reports": 13,
+  "rows": 114,
+  "recall": 0.895,
+  "precision": 1,
+  "value": 0.877,
+  "range": 0.895,
+  "unit": 0.877,
+  "status": 0.895,
+  "row_exact": 0.86,
+  "wrong_status_shown": 0,
+  "errors": [
+    {
+      "file": "cbc-absolute-count-test.png",
+      "test": "Total RBC count",
+      "problem": "missed"
+    },
+    {
+      "file": "cbc-absolute-count-test.png",
+      "test": "MCHC",
+      "problem": "missed"
+    },
+    {
+      "file": "cbc-test.png",
+      "test": "Total RBC count",
+      "problem": "missed"
+    },
+    {
+      "file": "cbc-test.png",
+      "test": "MCHC",
+      "problem": "missed"
+    },
+    {
+      "file": "cbc-with-ESR-test.png",
+      "test": "Total RBC count",
+      "problem": "missed"
+    },
+    {
+      "file": "cbc-with-ESR-test.png",
+      "test": "MCHC",
+      "problem": "missed"
+    },
+    {
+      "file": "cmp-test.png",
+      "test": "GFR",
+      "problem": "unit \"mL/min/1.73 m?\""
+    },
+    {
+      "file": "dengue-fever-test.png",
+      "test": "DENGUE FEVER ANTIBODY, IgG, SERUM",
+      "problem": "missed"
+    },
+    {
+      "file": "dengue-fever-test.png",
+      "test": "DENGUE FEVER ANTIBODY, IgM, SERUM",
+      "problem": "missed"
+    },
+    {
+      "file": "electrolytes-test.png",
+      "test": "Magnesium",
+      "problem": "missed"
+    },
+    {
+      "file": "kft-test.png",
+      "test": "Creatinine",
+      "problem": "value \"1.8\""
+    },
+    {
+      "file": "kft-test.png",
+      "test": "Phosphorus",
+      "problem": "missed"
+    },
+    {
+      "file": "kft-test.png",
+      "test": "Total Protein",
+      "problem": "missed"
+    },
+    {
+      "file": "kft-test.png",
+      "test": "Albumin",
+      "problem": "missed"
+    },
+    {
+      "file": "lipid-profile-test.png",
+      "test": "LDL Cholesterol",
+      "problem": "value \"990,00\""
+    },
+    {
+      "file": "thyroid-profile-test.png",
+      "test": "T4, TOTAL, SERUM",
+      "problem": "unit \"mceg/dL\""
+    }
+  ]
+}
