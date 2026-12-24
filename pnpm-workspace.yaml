@@ -1,5 +1,8 @@
 overrides:
   dompurify: 3.5.1
+  semver@<6.3.2: 6.3.2
+  semver@>=7.0.0 <7.8.6: 7.8.6
 allowBuilds:
   core-js: false
+  tesseract.js: false
   unrs-resolver: false
