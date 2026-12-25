@@ -1,12 +1,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { buildResult } from "../lib/extraction.ts"
-import { buildPrintHtml, generateCSV, generatePDF } from "../lib/export-utils.ts"
+import { buildPrintHtml, generateCSV, generatePDF, openPrintView } from "../lib/export-utils.ts"
 import { loincFor, toFhirBundle } from "../lib/fhir.ts"
 import { clearResult, loadResult, saveResult } from "../lib/saved-results.ts"
 
 const row = (test_name, value, unit, normal_range, status = "High") => ({ test_name, value, unit, normal_range, status })
-const data = (...rows) => ({ tests: buildResult(rows).tests })
+const data = (...rows) => buildResult(rows)
 
 test("print view escapes text taken from the uploaded report", () => {
   const html = buildPrintHtml(data(row("<img src=x onerror=alert(1)>", "5", '"><script>', "0-1")))
@@ -25,6 +25,41 @@ test("PDF export paginates a long report", async () => {
   const rows = Array.from({ length: 80 }, (_, i) => row(`A very long investigation name that will not fit ${i}`, "5", "µIU/mL", "≤ 4"))
   const doc = await generatePDF(data(...rows))
   assert.ok(doc.getNumberOfPages() >= 3)
+})
+
+test("CSV, PDF and print carry critical flags, unread rows and unchecked statuses", async () => {
+  const report = data(
+    row("Glucose, Fasting", ">600", "mg/dL", "70-99"), row("Dengue NS1", "Positive", "", ""),
+    row("<b>Ferritin</b>", "", "", ""), row("", "", "", ""),
+  )
+  const csv = generateCSV(report).split("\n")
+  assert.equal(csv[1], '"Glucose, Fasting",">600","mg/dL","70-99","High","high","computed","Other"')
+  assert.equal(csv[2], '"Dengue NS1","Positive","","","High","","reported","Other"')
+  assert.equal(csv[3], '"<b>Ferritin</b>","","","","Not read","","",""')
+  assert.match(csv[4], /^"\(name not readable\)".*"Not read"/)
+
+  const html = buildPrintHtml(report)
+  const pdf = (await generatePDF(report)).output()
+  for (const text of [html, pdf]) {
+    assert.match(text, /Contact a doctor now: Glucose, Fasting/)
+    assert.match(text, /Critical high/)
+    assert.match(text, /High\*/)
+    assert.match(text, /could not be read reliably/)
+    assert.match(text, /Status as printed by the lab/)
+  }
+  assert.ok(html.includes("&lt;b&gt;Ferritin&lt;/b&gt;") && !html.includes("<b>Ferritin"))
+
+  const clean = buildPrintHtml(data(row("Sodium", "140", "mmol/L", "135-145")))
+  assert.ok(!clean.includes('class="notice'))
+})
+
+test("a blocked print window is reported, not passed off as success", () => {
+  globalThis.window = { open: () => null }
+  try {
+    assert.throws(() => openPrintView(data(row("Sodium", "140", "mmol/L", "135-145"))), /blocked the print page/)
+  } finally {
+    delete globalThis.window
+  }
 })
 
 test("FHIR bundle links one observation per result with codes, flags and ranges", () => {

@@ -1,10 +1,8 @@
 import type { jsPDF } from "jspdf"
-import { summarise, type BloodTest } from "./extraction.ts"
+import { summarise, type AnalysisResult, type BloodTest } from "./extraction.ts"
 import { toFhirBundle } from "./fhir.ts"
 
-export interface ReportData {
-  tests: BloodTest[]
-}
+export type ReportData = Pick<AnalysisResult, "tests" | "skipped" | "skipped_names">
 
 type Rgb = [number, number, number]
 
@@ -28,8 +26,10 @@ function csvCell(value: string): string {
 }
 
 export function generateCSV(data: ReportData): string {
-  const headers = ["Test Name", "Value", "Unit", "Normal Range", "Status", "Category"]
-  const rows = data.tests.map((t) => [t.test_name, t.value, t.unit, t.normal_range, t.status, t.category])
+  const headers = ["Test Name", "Value", "Unit", "Normal Range", "Status", "Critical", "Status Source", "Category"]
+  const rows = data.tests.map((t) => [t.test_name, t.value, t.unit, t.normal_range, t.status, t.critical ?? "", t.status_source, t.category])
+  const unnamed = Array<string>(Math.max(0, data.skipped - data.skipped_names.length)).fill("(name not readable)")
+  for (const name of [...data.skipped_names, ...unnamed]) rows.push([name, "", "", "", "Not read", "", "", ""])
   return [headers.join(","), ...rows.map((row) => row.map(csvCell).join(","))].join("\n")
 }
 
@@ -39,7 +39,7 @@ export function downloadCSV(data: ReportData, filename = "blood-report") {
 }
 
 export function downloadJSON(data: ReportData, filename = "blood-report") {
-  download(JSON.stringify({ tests: data.tests }, null, 2), "application/json", `${filename}-${today()}.json`)
+  download(JSON.stringify({ tests: data.tests, skipped: data.skipped, skipped_names: data.skipped_names }, null, 2), "application/json", `${filename}-${today()}.json`)
 }
 
 export function downloadFHIR(data: ReportData, filename = "blood-report") {
@@ -61,6 +61,29 @@ function byCategory(tests: BloodTest[]): [string, BloodTest[]][] {
   const groups: Record<string, BloodTest[]> = {}
   for (const test of tests) (groups[test.category] ??= []).push(test)
   return Object.entries(groups)
+}
+
+/** Status as printed in a document: the critical flag first, and an asterisk when only the lab's own label backs it. */
+function statusText(test: BloodTest): string {
+  return `${test.critical ? `Critical ${test.critical}` : test.status}${test.status_source === "reported" ? "*" : ""}`
+}
+
+/** What a reader of the printed page must not miss: urgent results, rows left out, and unchecked statuses. */
+function notices({ tests, skipped, skipped_names }: ReportData): { text: string; urgent: boolean }[] {
+  const out: { text: string; urgent: boolean }[] = []
+  const critical = tests.filter((t) => t.critical)
+  if (critical.length > 0) {
+    const list = critical.map((t) => `${`${t.test_name} ${t.value} ${t.unit}`.trim()} (critically ${t.critical})`).join(", ")
+    out.push({ urgent: true, text: `Contact a doctor now: ${list}. Labs phone results like this through as urgent. Check against your original report and seek medical advice today.` })
+  }
+  if (skipped > 0) {
+    const names = skipped_names.length > 0 ? `: ${skipped_names.join(", ")}` : ""
+    out.push({ urgent: false, text: `Not in this report because they could not be read reliably (${skipped} row${skipped > 1 ? "s" : ""})${names}. Check your original report.` })
+  }
+  if (tests.some((t) => t.status_source === "reported")) {
+    out.push({ urgent: false, text: "* Status as printed by the lab. It could not be checked against a reference range." })
+  }
+  return out
 }
 
 export async function generatePDF(data: ReportData): Promise<jsPDF> {
@@ -123,7 +146,23 @@ export async function generatePDF(data: ReportData): Promise<jsPDF> {
   summaryBox(1, "Normal", summary.normal, [220, 252, 231], successColor)
   summaryBox(2, "Attention", summary.abnormal, [254, 226, 226], dangerColor)
 
-  y += boxHeight + 15
+  y += boxHeight + 8
+
+  doc.setFontSize(9)
+  for (const { text, urgent } of notices(data)) {
+    doc.setFont("helvetica", urgent ? "bold" : "normal")
+    doc.setTextColor(...(urgent ? dangerColor : textColor))
+    for (const line of doc.splitTextToSize(pdfText(text), contentWidth) as string[]) {
+      if (y > pageHeight - 20) {
+        doc.addPage()
+        y = margin
+      }
+      doc.text(line, margin, y)
+      y += 4.5
+    }
+    y += 3
+  }
+  y += 7
 
   /** Text cut to its column, with an ellipsis, so cells never overlap. */
   const fit = (value: string, width: number) => {
@@ -196,11 +235,10 @@ export async function generatePDF(data: ReportData): Promise<jsPDF> {
       doc.text(fit(test.normal_range || "-", colWidths[3]), x, y + 2)
       x += colWidths[3]
 
-      const statusColor = test.status === "Normal" ? successColor :
-                          test.status === "High" ? dangerColor : warningColor
-      doc.setTextColor(...statusColor)
+      const alarming = test.critical || test.status === "High"
+      doc.setTextColor(...(alarming ? dangerColor : test.status === "Low" ? warningColor : successColor))
       doc.setFont("helvetica", "bold")
-      doc.text(test.status, x, y + 2)
+      doc.text(statusText(test), x, y + 2)
       doc.setFont("helvetica", "normal")
 
       y += 8
@@ -259,6 +297,9 @@ export function buildPrintHtml(data: ReportData): string {
       .status.Normal { color: #166534; background: #dcfce7; }
       .status.High { color: #991b1b; background: #fee2e2; }
       .status.Low { color: #92400e; background: #fef3c7; }
+      .status.critical { color: white; background: #991b1b; }
+      .notice { font-size: 12px; margin-bottom: 12px; }
+      .notice.urgent { padding: 12px; border: 2px solid #991b1b; border-radius: 8px; color: #991b1b; font-weight: 600; }
       .footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid #eee; font-size: 10px; color: #666; text-align: center; }
       @media print { body { padding: 20px; } .header { margin: -20px -20px 20px; } }
     </style>
@@ -286,7 +327,7 @@ export function buildPrintHtml(data: ReportData): string {
               <td><strong>${escapeHtml(test.value)}</strong></td>
               <td>${escapeHtml(test.unit || '-')}</td>
               <td>${escapeHtml(test.normal_range || '-')}</td>
-              <td><span class="status ${test.status}">${test.status}</span></td>
+              <td><span class="status ${test.critical ? "critical" : test.status}">${statusText(test)}</span></td>
             </tr>
           `).join('')}
         </tbody>
@@ -322,6 +363,8 @@ export function buildPrintHtml(data: ReportData): string {
           </div>
         </div>
 
+        ${notices(data).map(({ text, urgent }) => `<p class="notice${urgent ? " urgent" : ""}">${escapeHtml(text)}</p>`).join("")}
+
         ${categoriesHTML}
 
         <div class="footer">
@@ -335,10 +378,10 @@ export function buildPrintHtml(data: ReportData): string {
   `
 }
 
-/** Opens the printable page in a new tab. */
+/** Opens the printable page in a new tab; throws when the browser blocks it. */
 export function openPrintView(data: ReportData) {
   const printWindow = window.open("", "_blank")
-  if (!printWindow) return
+  if (!printWindow) throw new Error("Your browser blocked the print page. Allow pop-ups for this site and try again.")
   printWindow.document.write(buildPrintHtml(data))
   printWindow.document.close()
 }

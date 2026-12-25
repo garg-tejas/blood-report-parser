@@ -6,7 +6,8 @@ import {
   X, FileText, Table, FileJson, Printer,
   Download, Check, Loader2, FileDown, HeartPulse
 } from "lucide-react"
-import { downloadPDF, downloadCSV, downloadFHIR, downloadJSON, openPrintView, ReportData } from "@/lib/export-utils"
+import { summarise } from "@/lib/extraction"
+import { downloadPDF, downloadCSV, downloadFHIR, downloadJSON, openPrintView, type ReportData } from "@/lib/export-utils"
 
 interface ExportModalProps {
   isOpen: boolean
@@ -58,15 +59,14 @@ const exportOptions = [
 export default function ExportModal({ isOpen, onClose, data }: ExportModalProps) {
   const [exporting, setExporting] = useState<ExportFormat | null>(null)
   const [completed, setCompleted] = useState<ExportFormat | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   const handleExport = async (format: ExportFormat) => {
     setExporting(format)
     setCompleted(null)
+    setError(null)
 
     try {
-      // Small delay for visual feedback
-      await new Promise(resolve => setTimeout(resolve, 300))
-
       switch (format) {
         case "pdf":
           await downloadPDF(data)
@@ -94,15 +94,14 @@ export default function ExportModal({ isOpen, onClose, data }: ExportModalProps)
           onClose()
         }
       }, 1500)
-    } catch (error) {
-      console.error("Export failed:", error)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The export failed. Please try again.")
     } finally {
       setExporting(null)
     }
   }
 
-  const testCount = data?.tests?.length || 0
-  const abnormalCount = data?.tests?.filter(t => t.status !== "Normal").length || 0
+  const { total, abnormal } = summarise(data.tests)
 
   return (
     <AnimatePresence>
@@ -142,7 +141,7 @@ export default function ExportModal({ isOpen, onClose, data }: ExportModalProps)
                   <div>
                     <h2 className="text-lg font-serif font-medium text-foreground">Export Report</h2>
                     <p className="text-sm text-muted-foreground">
-                      {testCount} tests • {abnormalCount} requiring attention
+                      {total} tests • {abnormal} requiring attention
                     </p>
                   </div>
                 </div>
@@ -187,10 +186,10 @@ export default function ExportModal({ isOpen, onClose, data }: ExportModalProps)
                 ))}
               </div>
 
-              {/* Footer note */}
               <div className="px-6 pb-6">
+                {error && <p role="alert" className="text-sm text-danger text-center mb-3">{error}</p>}
                 <p className="text-[11px] text-muted-foreground text-center">
-                  Your data is processed locally and never stored on our servers
+                  Exports are created in your browser and never stored on our servers
                 </p>
               </div>
             </div>
