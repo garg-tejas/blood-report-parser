@@ -30,6 +30,8 @@ const PERCENT = /^%$/
 
 // Order matters: specific names come before the generic ones they contain.
 const RULES: [RegExp, Analyte][] = [
+  // Derived from HbA1c, so it is neither a measured glucose nor subject to glucose's critical limits.
+  [/\beag\b|\b(?:average|mean)\s+(?:(?:blood|plasma)\s+)?(?:glucose|sugar)/i, { id: "average_glucose", category: "Metabolic Panel" }],
   [/a1c|glyc(?:at|osylat)ed/i, { id: "hba1c", category: "Metabolic Panel", loinc: { code: "4548-4", unit: PERCENT } }],
   [/\bmchc\b|corpuscular h(?:a)?emoglobin con|cell h(?:a)?emoglobin con/i, { id: "mchc", category: "Complete Blood Count", loinc: { code: "786-4", unit: MASS } }],
   [/\bmch\b|corpuscular h(?:a)?emoglobin|cell h(?:a)?emoglobin/i, { id: "mch", category: "Complete Blood Count", loinc: { code: "785-6", unit: /^pg$/i } }],
@@ -47,7 +49,7 @@ const RULES: [RegExp, Analyte][] = [
   [/\bldl\b/i, { id: "ldl", category: "Lipid Profile" }],
   [/triglyceride/i, { id: "triglycerides", category: "Lipid Profile", loinc: { code: "2571-8", unit: MASS } }],
   [/cholesterol/i, { id: "cholesterol", category: "Lipid Profile", loinc: { code: "2093-3", unit: MASS } }],
-  [/\b(?:ast|sgot)\b.*\b(?:alt|sgpt)\b|\ba\s*[:/]\s*g\b/i, { id: "liver_ratio", category: "Liver Function" }],
+  [/\b(?:ast|sgot)\b.*\b(?:alt|sgpt)\b|\ba\s*[:/]\s*g\b|\balbumin.*globulin/i, { id: "liver_ratio", category: "Liver Function" }],
   [/\bast\b|\bsgot\b|aspartate/i, { id: "ast", category: "Liver Function", loinc: { code: "1920-8", unit: ENZYME } }],
   [/\balt\b|\bsgpt\b|alanine/i, { id: "alt", category: "Liver Function", loinc: { code: "1742-6", unit: ENZYME } }],
   [/alkaline phosphatase|\balp\b/i, { id: "alp", category: "Liver Function", loinc: { code: "6768-6", unit: ENZYME } }],
@@ -61,7 +63,7 @@ const RULES: [RegExp, Analyte][] = [
   [/\bbun\b|urea nitrogen/i, { id: "bun", category: "Kidney Function", loinc: { code: "3094-0", unit: MASS } }],
   [/\burea\b/i, { id: "urea", category: "Kidney Function" }],
   [/uric acid|\burate\b/i, { id: "uric_acid", category: "Kidney Function", loinc: { code: "3084-1", unit: MASS } }],
-  [/^albumin/i, { id: "albumin", category: "Liver Function", loinc: { code: "1751-7", unit: MASS } }],
+  [/(?<!(?:pre|micro)[\s-]?)\balbumin/i, { id: "albumin", category: "Liver Function", loinc: { code: "1751-7", unit: MASS } }],
   [/total protein|protein,? total/i, { id: "total_protein", category: "Liver Function", loinc: { code: "2885-2", unit: MASS } }],
   [/glucose|blood sugar/i, { id: "glucose", category: "Metabolic Panel", loinc: { code: "2345-7", unit: MASS } }],
   [/sodium/i, { id: "sodium", category: "Metabolic Panel", loinc: { code: "2951-2", unit: MOLAR } }],

@@ -6,6 +6,7 @@
  */
 
 import { identifyAnalyte } from "./analytes.ts"
+import { parseCensored, parseValue } from "./extraction.ts"
 
 /** Multiplier into the limit's unit, or null when the printed unit is not understood. */
 type ToUnit = (unit: string) => number | null
@@ -37,13 +38,28 @@ const LIMITS: Record<string, { low: number; high: number; to: ToUnit }> = {
 const normaliseUnit = (unit: string) =>
   unit.toLowerCase().replace(/[µμ]/g, "u").replace(/³/g, "3").replace(/⁹/g, "9").replace(/[×]/g, "x").replace(/\s+/g, "")
 
-export function criticalLevel(name: string, value: number | null, unit: string): "low" | "high" | null {
-  if (value === null) return null
+/** For a result past the analyser's limit (">600"), critical only when every possible value is. */
+export function criticalLevel(name: string, value: string, unit: string): "low" | "high" | null {
   const limit = LIMITS[identifyAnalyte(name)?.id ?? ""]
   const factor = limit?.to(normaliseUnit(unit))
   if (!factor) return null
-  const v = value * factor
-  if (v < limit.low) return "low"
-  if (v > limit.high) return "high"
-  return null
+
+  const exact = parseValue(value)
+  if (exact !== null) {
+    const v = exact * factor
+    return v < limit.low ? "low" : v > limit.high ? "high" : null
+  }
+  const censored = parseCensored(value)
+  if (!censored) return null
+  const v = censored.limit * factor
+  switch (censored.comparator) {
+    case "<":
+      return v <= limit.low ? "low" : null
+    case "<=":
+      return v < limit.low ? "low" : null
+    case ">":
+      return v >= limit.high ? "high" : null
+    case ">=":
+      return v > limit.high ? "high" : null
+  }
 }

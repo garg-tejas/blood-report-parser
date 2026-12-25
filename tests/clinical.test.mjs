@@ -28,12 +28,45 @@ test("signed ranges parse, and sex- or age-specific ranges are not guessed at", 
   }
 })
 
+test("a range printed for one sex or age is never applied to everyone", () => {
+  const specific = [
+    "12-15 F, 13-17 M", "12-15 F", "12-15F", "12-15F/13-17M", "12-15 M/F", "12-15 M / F", "3.4-7.0 M 2.4-6.0 F", "0-15 m, 0-20 f",
+    "4.5-5.5 M/µL (M)", "12-15 g/dL F", "<15 F", "12-15 boys", "12-15 ♀", "1-10 1st trimester", "0-30 postmenopausal",
+  ]
+  for (const text of specific) assert.equal(parseRange(text), null, text)
+  // Regression: a man with 12.5 was shown "Normal" from the women's range.
+  assert.equal(computeStatus("12.5", "12-15 F, 13-17 M"), null)
+  const labelled = normaliseTest(row("Hemoglobin", "12.5", "g/dL", "12-15 F, 13-17 M", "Low"))
+  assert.equal(labelled.status, "Low")
+  assert.equal(labelled.status_source, "reported")
+  assert.equal(normaliseTest(row("Hemoglobin", "12.5", "g/dL", "12-15 F, 13-17 M")), null)
+})
+
+test("an M or F inside a unit is not a sex", () => {
+  const units = ["M/uL", "M/µL", "M/mcL", "M/mm3", "fL", "mL/min/1.73 m²", "mL/min/1.73 m2", "mL/min/1.73m^2", "mL/min/1.73 m?", "mmol/L", "mm/1st hr", "µm", "10^3/µL"]
+  for (const unit of units) assert.equal(parseRange(`4.5-5.5 ${unit}`)?.max, 5.5, unit)
+})
+
+test("a range is used only when it is the whole range", () => {
+  // Regression: "0.5 - 4,5" was read as a maximum of 4, so 4.3 was "High".
+  for (const text of ["0.5 - 4,5", "<4,5", "12-15-18", "<1:40", "12-15, 13-17", "70-100 fasting, 70-140 after food", "<20 deficient", "<30 deficient, 30-100 sufficient"]) {
+    assert.equal(parseRange(text), null, text)
+  }
+  assert.equal(parseRange("<200 desirable, 200-239 borderline").max, 200)
+  assert.equal(parseRange("70-100 mg/dL (fasting)").max, 100)
+  assert.equal(parseRange("12.0-15.0.").max, 15)
+})
+
 test("results past the analyser's limit are decided only when every possible value agrees", () => {
   assert.equal(computeStatus("<0.01", "0.4-4.0"), "Low")
   assert.equal(computeStatus(">1000", "<60"), "High")
   assert.equal(computeStatus("<5", "<10"), "Normal")
   assert.equal(computeStatus("<20", "<10"), null)
   assert.equal(computeStatus(">3", "0.4-4.0"), null)
+  assert.equal(computeStatus("≥1,000", "<60"), "High")
+  assert.equal(computeStatus(">=60", "<=60"), null)
+  assert.equal(computeStatus("<=12", "12-15"), null)
+  assert.equal(computeStatus("<12", "12-15"), "Low")
 })
 
 test("flags and repeated units are split off the value", () => {
@@ -75,17 +108,64 @@ test("similar analyte names are told apart", () => {
 })
 
 test("critical values are unit-aware and silent when the unit is unknown", () => {
-  assert.equal(criticalLevel("Potassium", 8, "mEq/L"), "high")
-  assert.equal(criticalLevel("Potassium", 6.5, "mmol/L"), null)
-  assert.equal(criticalLevel("Sodium", 110, "mEq/L"), "low")
-  assert.equal(criticalLevel("Glucose, Fasting", 5.5, "mmol/L"), null)
-  assert.equal(criticalLevel("Glucose, Fasting", 30, "mmol/L"), "high")
-  assert.equal(criticalLevel("Hemoglobin", 55, "g/L"), "low")
-  for (const [value, unit] of [[15000, "cumm"], [0.15, "lakhs/cumm"], [15, "10^3/µL"], [15, "x10⁹/L"]]) {
+  assert.equal(criticalLevel("Potassium", "8", "mEq/L"), "high")
+  assert.equal(criticalLevel("Potassium", "6.5", "mmol/L"), null)
+  assert.equal(criticalLevel("Sodium", "110", "mEq/L"), "low")
+  assert.equal(criticalLevel("Glucose, Fasting", "5.5", "mmol/L"), null)
+  assert.equal(criticalLevel("Glucose, Fasting", "30", "mmol/L"), "high")
+  assert.equal(criticalLevel("Hemoglobin", "55", "g/L"), "low")
+  for (const [value, unit] of [["15000", "cumm"], ["0.15", "lakhs/cumm"], ["15", "10^3/µL"], ["15", "x10⁹/L"]]) {
     assert.equal(criticalLevel("Platelet Count", value, unit), "low", unit)
   }
-  assert.equal(criticalLevel("Platelet Count", 15, "furlongs"), null)
-  assert.equal(criticalLevel("Potassium, Urine", 20, "mmol/L"), null)
+  assert.equal(criticalLevel("Platelet Count", "15", "furlongs"), null)
+  assert.equal(criticalLevel("Potassium, Urine", "20", "mmol/L"), null)
+})
+
+test("a result past the analyser's limit is critical when every possible value is", () => {
+  assert.equal(criticalLevel("Glucose, Fasting", ">600", "mg/dL"), "high")
+  assert.equal(criticalLevel("Glucose, Fasting", "> 500", "mg/dL"), "high")
+  assert.equal(criticalLevel("Glucose, Fasting", "≥500", "mg/dL"), null)
+  assert.equal(criticalLevel("Glucose, Fasting", ">=501", "mg/dL"), "high")
+  assert.equal(criticalLevel("Glucose, Fasting", ">400", "mg/dL"), null)
+  assert.equal(criticalLevel("Glucose, Fasting", "<40", "mg/dL"), "low")
+  assert.equal(criticalLevel("Glucose, Fasting", "<=40", "mg/dL"), null)
+  assert.equal(criticalLevel("Potassium", ">8.0", "mEq/L"), "high")
+  assert.equal(criticalLevel("Platelet Count", "<10", "10^3/µL"), "low")
+  assert.equal(criticalLevel("Platelet Count", "<10,000", "cumm"), "low")
+  // "<" below a high limit or ">" above a low one says nothing about danger.
+  assert.equal(criticalLevel("Glucose, Fasting", "<600", "mg/dL"), null)
+  assert.equal(criticalLevel("Platelet Count", ">10", "10^3/µL"), null)
+  assert.equal(criticalLevel("Potassium", ">8.0", "furlongs"), null)
+  assert.equal(criticalLevel("Potassium", "Positive", "mEq/L"), null)
+
+  const normal = Array.from({ length: 30 }, (_, i) => [`T${i}`, "5", "", "0-10"])
+  const tests = view(...normal, ["Glucose, Fasting", ">600 H", "mg/dL", "70-99"])
+  assert.equal(tests.at(-1).critical, "high")
+  assert.equal(tests.at(-1).direction, "high")
+  assert.equal(healthStats(tests).label, "Needs Attention")
+})
+
+test("a critical value is High or Low even without a usable range, whatever the label says", () => {
+  for (const label of ["Unknown", "Normal"]) {
+    const result = normaliseTest(row("Hemoglobin", "5.0", "g/dL", "12-15 F, 13-17 M", label))
+    assert.equal(result.status, "Low", label)
+    assert.equal(result.critical, "low", label)
+  }
+})
+
+test("an estimated average glucose is not a measured glucose", () => {
+  for (const name of ["Estimated Average Glucose (eAG)", "Mean Blood Glucose"]) {
+    assert.equal(identifyAnalyte(name).id, "average_glucose", name)
+    assert.equal(criticalLevel(name, "510", "mg/dL"), null, name)
+  }
+  assert.equal(identifyAnalyte("Glucose, Fasting").id, "glucose")
+})
+
+test("albumin is recognised by its longer names, and not mistaken for related proteins", () => {
+  for (const name of ["Albumin", "Serum Albumin", "Albumin, Serum"]) assert.equal(identifyAnalyte(name)?.id, "albumin", name)
+  for (const name of ["Microalbumin", "Pre-albumin", "Albumin/Creatinine Ratio", "Albumin/Globulin Ratio", "Urine Albumin"]) {
+    assert.notEqual(identifyAnalyte(name)?.id, "albumin", name)
+  }
 })
 
 test("one-sided and grouped ranges reach the screen intact", () => {

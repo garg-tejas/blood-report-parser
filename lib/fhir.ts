@@ -1,7 +1,7 @@
 /** Exports validated rows as an HL7 FHIR R4 Bundle: one DiagnosticReport with an Observation per result. */
 
 import { identifyAnalyte } from "./analytes.ts"
-import { parseRange, parseValue, type BloodTest } from "./extraction.ts"
+import { parseCensored, parseRange, parseValue, type BloodTest } from "./extraction.ts"
 
 const LOINC = "http://loinc.org"
 const INTERPRETATION = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"
@@ -21,7 +21,7 @@ function interpretation(test: BloodTest) {
 function observation(test: BloodTest) {
   const quantity = (value: number) => (test.unit ? { value, unit: test.unit } : { value })
   const number = parseValue(test.value)
-  const censored = test.value.match(/^([<>])\s*(\d+(?:\.\d+)?)$/)
+  const censored = parseCensored(test.value)
   const loinc = loincFor(test.test_name, test.unit)
   const range = parseRange(test.normal_range)
 
@@ -34,7 +34,7 @@ function observation(test: BloodTest) {
     ...(number !== null
       ? { valueQuantity: quantity(number) }
       : censored
-        ? { valueQuantity: { ...quantity(Number(censored[2])), comparator: censored[1] } }
+        ? { valueQuantity: { ...quantity(censored.limit), comparator: censored.comparator } }
         : { valueString: test.value }),
     interpretation: interpretation(test),
     ...(test.normal_range && {

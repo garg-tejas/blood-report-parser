@@ -30,7 +30,7 @@ Extract in this exact JSON format:
 RULES:
 1. Copy "test_name", "value", "unit" and "normal_range" exactly as printed. Never convert units, round, or fill in a value or range that is not printed; use "" when it is missing
 2. "value" is the result only, without its flag. Keep signs such as "<0.01"
-3. "normal_range" keeps its printed form: "12.0-15.0", "<200", ">40"
+3. "normal_range" keeps its printed form: "12.0-15.0", "<200", ">40". When it differs by sex or age, copy all of it with its labels: "13-17 (M), 12-15 (F)"
 4. "status" must be exactly "Normal", "High", or "Low" based on reference range comparison. Without a printed range, use the report's own flag or interpretation; when it has neither, use "Unknown" and never guess
 5. "category" should be one of: "Complete Blood Count", "Metabolic Panel", "Lipid Profile", "Liver Function", "Kidney Function", "Thyroid Function", "Vitamins & Minerals", or "Other"
 

@@ -3,8 +3,6 @@
 import { criticalLevel } from "./critical-values.ts"
 import { CATEGORIES, isPlausibleRange } from "./analytes.ts"
 
-export { CATEGORIES }
-
 export type TestStatus = "Normal" | "High" | "Low"
 
 export interface BloodTest {
@@ -14,7 +12,7 @@ export interface BloodTest {
   normal_range: string
   status: TestStatus
   category: string
-  /** "computed" from value and range, or "reported" when only the source's own label was available. */
+  /** "computed" from the value and its range or critical limit, or "reported" when only the source's own label was available. */
   status_source: "computed" | "reported"
   /** Set when the value is past a published critical-call limit. */
   critical: "low" | "high" | null
@@ -42,8 +40,17 @@ export interface Range {
 const NUM = String.raw`([-+]?\d+(?:\.\d+)?)`
 // Western (1,234,567) and Indian (12,34,567) digit grouping; "4,5" is left alone as it may be a decimal comma.
 const GROUPED = /(?<![\d.,])[1-9]\d{0,2}(?:,\d{2,3})*,\d{3}(?![\d,])/g
+const BETWEEN = String.raw`${NUM}\s*(?:-|to)\s*${NUM}`
+const UPPER = String.raw`(<=|≤|<|up\s?to|less than)\s*${NUM}`
+const LOWER = String.raw`(>=|≥|>|more than|greater than)\s*${NUM}`
 // Ranges that differ by sex or age need patient context that is deliberately not extracted.
-const DEMOGRAPHIC = /\b(?:males?|females?|men|women|adults?|child(?:ren)?|infants?|newborns?|pregnan\w*|years?|yrs?)\b|\([mf]\)|\b[mf]\s*[:=]/i
+const DEMOGRAPHIC =
+  /\b(?:males?|females?|men|women|boys?|girls?|adults?|child(?:ren)?|infants?|newborns?|neonat\w*|pregnan\w*|trimester|\w*menopaus\w*|years?|yrs?|months?)\b|[♂♀]/i
+// A lone "M" or "F" is a sex too ("12-15 F", "13-17M"), unless it is part of a unit: "M/µL" (millions), "1.73 m²", "/m".
+const SEX_LETTER = /(?<![a-zµμ/]|1\.73\s?)[mf](?![a-z²³^]|[23](?![\d.])|\s*\/(?!\s*[mf](?![a-z])))|(?<=[mf]\s*\/\s*)[mf](?![a-z])/i
+const ANOTHER_RANGE = new RegExp(`${BETWEEN}|${UPPER}|${LOWER}`, "i")
+const HEALTHY_TIER = /^\W*(?:normal|desirable|optimal|negative|non[\s-]?reactive|sufficien\w*)\b/i
+const UNHEALTHY_TIER = /^\W*(?:deficien\w*|insufficien\w*|borderline|high|low|elevated|abnormal|positive|reactive|(?:pre)?diabet\w*|critical)\b/i
 
 function cleanNumberText(text: string): string {
   return text
@@ -52,25 +59,39 @@ function cleanNumberText(text: string): string {
     .trim()
 }
 
-/** Parses "12-15", "12 to 15", "<5", "<=5", ">3", "≥3"; null when the text is not a usable range. */
+/**
+ * Whether the text after a range leaves it as the one healthy range. A cut-off number ("0.5 - 4,5"), a second range
+ * ("12-15, 13-17") or an unhealthy tier ("<20 deficient") does not; "<200 desirable, 200-239 borderline" does.
+ */
+function isWholeRange(rest: string): boolean {
+  if (/^(?:[.,:/]?\d|\s*(?:-|to)\s*\d)/i.test(rest) || UNHEALTHY_TIER.test(rest)) return false
+  return HEALTHY_TIER.test(rest) || !ANOTHER_RANGE.test(rest)
+}
+
+/** Parses "12-15", "12 to 15", "<5", "<=5", ">3", "≥3"; null when the text is not one usable range. */
 export function parseRange(text: string): Range | null {
   const t = cleanNumberText(text)
-  if (DEMOGRAPHIC.test(t)) return null
+  if (DEMOGRAPHIC.test(t) || SEX_LETTER.test(t)) return null
 
-  const between = t.match(new RegExp(`^${NUM}\\s*(?:-|to)\\s*${NUM}`, "i"))
+  const match = (pattern: string) => {
+    const m = t.match(new RegExp(`^${pattern}`, "i"))
+    return m && isWholeRange(t.slice(m[0].length)) ? m : null
+  }
+
+  const between = match(BETWEEN)
   if (between) {
     const min = Number(between[1])
     const max = Number(between[2])
     return min <= max ? { min, max, minInclusive: true, maxInclusive: true } : null
   }
 
-  const upper = t.match(new RegExp(`^(<=|≤|<|up\\s?to|less than)\\s*${NUM}`, "i"))
+  const upper = match(UPPER)
   if (upper) {
     const inclusive = /^(<=|≤|up)/i.test(upper[1])
     return { min: null, max: Number(upper[2]), minInclusive: true, maxInclusive: inclusive }
   }
 
-  const lower = t.match(new RegExp(`^(>=|≥|>|more than|greater than)\\s*${NUM}`, "i"))
+  const lower = match(LOWER)
   if (lower) {
     const inclusive = /^(>=|≥)/.test(lower[1])
     return { min: Number(lower[2]), max: null, minInclusive: inclusive, maxInclusive: true }
@@ -85,30 +106,45 @@ export function parseValue(value: string): number | null {
   return /^[-+]?\d+(?:\.\d+)?$/.test(cleaned) ? Number(cleaned) : null
 }
 
+/** A result past the analyser's limit ("<0.01", ">600", "≥ 1,000"): the true value lies beyond `limit`. */
+export interface Censored {
+  comparator: "<" | "<=" | ">" | ">="
+  limit: number
+}
+
+export function parseCensored(value: string): Censored | null {
+  const m = cleanNumberText(value).match(/^(<=|>=|[<>≤≥])\s*(\d+(?:\.\d+)?)$/)
+  if (!m) return null
+  const comparator = m[1].replace("≤", "<=").replace("≥", ">=") as Censored["comparator"]
+  return { comparator, limit: Number(m[2]) }
+}
+
 /** High/Low/Normal from a value and its range; null when it cannot be decided. */
 export function computeStatus(value: string, normalRange: string): TestStatus | null {
   const range = parseRange(normalRange)
   if (!range) return null
 
   const n = parseValue(value)
-  if (n === null) return censoredStatus(value, range)
+  if (n === null) {
+    const censored = parseCensored(value)
+    return censored && censoredStatus(censored, range)
+  }
 
   if (range.min !== null && (range.minInclusive ? n < range.min : n <= range.min)) return "Low"
   if (range.max !== null && (range.maxInclusive ? n > range.max : n >= range.max)) return "High"
   return "Normal"
 }
 
-/** Results past the analyser's limit ("<0.01", ">1000"), decided only when every possible value agrees. */
-function censoredStatus(value: string, { min, max }: Range): TestStatus | null {
-  const m = cleanNumberText(value).match(/^([<>])\s*(\d+(?:\.\d+)?)$/)
-  if (!m) return null
-  const limit = Number(m[2])
-  if (m[1] === "<") {
-    if (min !== null && limit <= min) return "Low"
-    if (min === null && max !== null && limit <= max) return "Normal"
+/** Decided only when every possible value agrees. */
+function censoredStatus({ comparator, limit }: Censored, { min, max, minInclusive, maxInclusive }: Range): TestStatus | null {
+  // "≤12" against 12-15 may be exactly 12, which is in range; "<12" may not.
+  const orEqual = comparator.endsWith("=")
+  if (comparator.startsWith("<")) {
+    if (min !== null && (limit < min || (limit === min && !(orEqual && minInclusive)))) return "Low"
+    if (min === null && max !== null && (limit < max || (limit === max && (!orEqual || maxInclusive)))) return "Normal"
   } else {
-    if (max !== null && limit >= max) return "High"
-    if (max === null && min !== null && limit >= min) return "Normal"
+    if (max !== null && (limit > max || (limit === max && !(orEqual && maxInclusive)))) return "High"
+    if (max === null && min !== null && (limit > min || (limit === min && (!orEqual || minInclusive)))) return "Normal"
   }
   return null
 }
@@ -130,13 +166,14 @@ function modelStatus(value: unknown): TestStatus | null {
 function cleanValue(raw: string, unit: string): string {
   let v = raw.replace(/^\*+\s*|\s*\*+$/g, "")
   if (unit && v.toLowerCase().endsWith(unit.toLowerCase())) v = v.slice(0, -unit.length).trim()
-  const flagged = v.match(/^([<>]?\s*[-+]?[\d.,]+)\s*(?:\(?(?:H|L|high|low)\)?)$/i)
+  const flagged = v.match(/^((?:[<>]=?|[≤≥])?\s*[-+]?[\d.,]+)\s*(?:\(?(?:H|L|high|low)\)?)$/i)
   return flagged ? flagged[1] : v || raw
 }
 
 /**
  * One validated row, or null when it lacks a name, a value, a believable range, or any trustworthy status.
- * A status computed from the value and reference range takes precedence over the model's label.
+ * A status computed from the value and reference range takes precedence over the model's label. Without a usable
+ * range, a value past a critical limit is High or Low whatever the label says.
  */
 export function normaliseTest(raw: unknown): BloodTest | null {
   if (typeof raw !== "object" || raw === null) return null
@@ -153,7 +190,8 @@ export function normaliseTest(raw: unknown): BloodTest | null {
   // A misread range makes the status meaningless, so the row is reported as unreadable instead.
   if (range && !isPlausibleRange(test_name, unit, range)) return null
 
-  const computed = computeStatus(value, normal_range)
+  const critical = criticalLevel(test_name, value, unit)
+  const computed = computeStatus(value, normal_range) ?? (critical && (critical === "high" ? "High" : "Low"))
   const status = computed ?? modelStatus(row.status)
   if (!status) return null
 
@@ -166,7 +204,7 @@ export function normaliseTest(raw: unknown): BloodTest | null {
     status,
     category: (CATEGORIES as readonly string[]).includes(category) ? category : "Other",
     status_source: computed ? "computed" : "reported",
-    critical: criticalLevel(test_name, parseValue(value), unit),
+    critical,
   }
 }
 

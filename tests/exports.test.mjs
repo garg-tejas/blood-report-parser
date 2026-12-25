@@ -46,6 +46,7 @@ test("FHIR bundle links one observation per result with codes, flags and ranges"
 test("a LOINC code is withheld when the unit does not match its definition", () => {
   assert.equal(loincFor("Glucose", "mg/dL"), "2345-7")
   assert.equal(loincFor("Glucose", "mmol/L"), null)
+  assert.equal(loincFor("Estimated Average Glucose (eAG)", "mg/dL"), null)
   assert.equal(loincFor("Unheard-of Factor", "mg/dL"), null)
 })
 

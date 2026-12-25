@@ -44,6 +44,32 @@ test("interpretation tables and prose are not read as results", () => {
   assert.deepEqual(parseReportText(text).map((r) => r.test_name), ["Sodium"])
 })
 
+test("on-device rows whose name starts with a digit are read", () => {
+  const [vitaminD] = parseReportText("25 OH Vitamin D 12.0 30 - 100 ng/mL")
+  assert.equal(vitaminD.test_name, "25 OH Vitamin D")
+  assert.equal(vitaminD.value, "12.0")
+})
+
+test("on-device rows keep a sex-specific range whole instead of taking the first half", () => {
+  for (const range of ["12-15 (F) 13-17 (M)", "12-15(F)/13-17(M)", "12-15 F, 13-17 M", "12-15F 13-17M"]) {
+    const [hb] = parseReportText(`Hemoglobin      12.5      ${range} g/dL`)
+    assert.equal(hb.unit, "g/dL", range)
+    assert.equal(computeStatus(hb.value, hb.normal_range), null, range)
+  }
+})
+
+test("an on-device line that looks like a result but cannot be read is skipped by name", () => {
+  const { tests, skipped_names } = buildResult(parseReportText([
+    "Sodium            140       136 - 145      mEq/L",
+    "Creatinine        1.1       see note",
+    "Factor Q          1.2.3x    200 - 900      pg/mL",
+    "Registered on: 02:31 PM 02 Dec, 2X",
+    "Age : 21 Years    125 Shivam Bungalow",
+  ].join("\n")))
+  assert.deepEqual(tests.map((t) => t.test_name), ["Sodium"])
+  assert.deepEqual(skipped_names, ["Creatinine", "Factor Q"])
+})
+
 test("the scorer counts misses, extras and wrong fields", () => {
   const e = { test_name: "AST (SGOT)", value: "16.00", normal_range: "15 - 40", unit: "U/L", status: "Normal" }
   const right = { ...e, test_name: "AST", value: "16", normal_range: "15.0-40.0" }
