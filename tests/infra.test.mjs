@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { GoogleGenerativeAIResponseError } from "@google/generative-ai"
 import { getClientIp } from "../lib/client-ip.ts"
 import { positiveInt } from "../lib/env.ts"
 import { fence } from "../lib/prompts.ts"
@@ -27,6 +28,8 @@ test("does not retry client errors, give up after three retries, or outlive the 
     return calls
   }
   assert.equal(await run(new UpstreamError(400), { deadline: Infinity }), 1)
+  const blocked = new GoogleGenerativeAIResponseError("Text not available. Response was blocked due to SAFETY", {})
+  assert.equal(await run(blocked, { deadline: Infinity }), 1)
   assert.equal(await run(new UpstreamError(503), { deadline: Infinity }), 4)
   assert.equal(await run(new UpstreamError(503), { deadline: 1500, now: () => 0 }), 2)
 })

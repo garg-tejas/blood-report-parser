@@ -12,9 +12,11 @@ export class UpstreamError extends Error {
 }
 
 function isRetryable(error: unknown): boolean {
-  const status = (error as { status?: unknown } | null)?.status
-  // No status means the request never got a response: a network failure or a timeout.
-  return typeof status === "number" ? status === 429 || status >= 500 : true
+  const { status, response } = (error ?? {}) as { status?: unknown; response?: unknown }
+  if (typeof status === "number") return status === 429 || status >= 500
+  // An error that carries a response is an answer we cannot use, such as a safety block: asking again gives the same one.
+  // With neither, the request never got a response: a network failure or a timeout.
+  return response === undefined
 }
 
 interface RetryOptions {

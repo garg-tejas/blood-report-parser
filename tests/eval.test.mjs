@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 import { score } from "../eval/score.mjs"
@@ -78,4 +79,15 @@ test("the scorer counts misses, extras and wrong fields", () => {
   assert.equal(wrong.recall, 0.5)
   assert.equal(wrong.precision, 0.5)
   assert.equal(wrong.wrong_status_shown, 1)
+})
+
+test("the evaluation refuses to score a mistyped mode or a missing key", () => {
+  const { GEMINI_API_KEY, ZAI_API_KEY, ...env } = process.env
+  for (const mode of ["foo", "vision", "ocr"]) {
+    const run = spawnSync(process.execPath, ["--import", "./tests/register.mjs", "eval/run.mjs", "--mode", mode], {
+      cwd: new URL("..", import.meta.url), env, encoding: "utf8",
+    })
+    assert.equal(run.status, 1, mode)
+    assert.match(run.stderr, /Unknown mode "foo"|Set GEMINI_API_KEY/, mode)
+  }
 })

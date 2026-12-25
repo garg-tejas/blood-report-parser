@@ -6,13 +6,13 @@
  *   pnpm eval --mode vision      Gemini vision path; needs GEMINI_API_KEY
  *   pnpm eval --mode ocr         GLM-OCR + Gemini path; needs GEMINI_API_KEY and ZAI_API_KEY
  *
- * Writes eval/results/<mode>.json.
+ * Writes eval/results/<mode>.json, unless a provider fails: an outage is not a score.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { parseArgs } from "node:util"
-import { buildResult, parseExtraction } from "../lib/extraction.ts"
+import { ExtractionError, buildResult, parseExtraction } from "../lib/extraction.ts"
 import { parseReportText } from "../lib/table-parser.ts"
 import { score } from "./score.mjs"
 
@@ -22,6 +22,8 @@ const textDir = path.join(here, "ocr-text")
 const { values: args } = parseArgs({
   options: { mode: { type: "string", default: "on-device" }, refresh: { type: "boolean", default: false } },
 })
+
+if (!["on-device", "vision", "ocr"].includes(args.mode)) throw new Error(`Unknown mode "${args.mode}"`)
 
 const truth = JSON.parse(readFileSync(path.join(here, "ground-truth.json"), "utf8"))
 const files = Object.keys(truth)
@@ -46,15 +48,13 @@ async function extractor(mode) {
   }
   const { extractFromFile, extractFromText } = await import("../lib/gemini.ts")
   const { runGlmOcr } = await import("../lib/glm-ocr.ts")
-  if (!process.env.GEMINI_API_KEY) throw new Error("Set GEMINI_API_KEY to evaluate a model path.")
+  const missing = ["GEMINI_API_KEY", ...(mode === "ocr" ? ["ZAI_API_KEY"] : [])].filter((key) => !process.env[key])
+  if (missing.length > 0) throw new Error(`Set ${missing.join(" and ")} to evaluate the ${mode} path.`)
   return async (file) => {
     const base64 = readFileSync(path.join(samples, file)).toString("base64")
     const deadline = Date.now() + 120_000
     if (mode === "vision") return parseExtraction(await extractFromFile(base64, "image/png", deadline))
-    if (mode === "ocr") {
-      return parseExtraction(await extractFromText(await runGlmOcr({ base64, mimeType: "image/png", deadline }), deadline))
-    }
-    throw new Error(`Unknown mode "${mode}"`)
+    return parseExtraction(await extractFromText(await runGlmOcr({ base64, mimeType: "image/png", deadline }), deadline))
   }
 }
 
@@ -65,8 +65,9 @@ for (const file of files) {
   try {
     actual = (await extract(file)).tests
   } catch (error) {
-    // A report that yields nothing counts as all rows missed.
-    console.error(`${file}: ${error.name}`)
+    // A report that yields nothing counts as all rows missed; a provider failure stops the run.
+    if (!(error instanceof ExtractionError)) throw error
+    console.error(`${file}: ${error.message}`)
   }
   reports[file] = { expected: truth[file], actual }
 }
