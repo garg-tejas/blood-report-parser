@@ -2,7 +2,7 @@
 
 import { motion, AnimatePresence } from "framer-motion"
 import {
-  Info, TrendingUp, TrendingDown, Users, Heart, Activity,
+  TrendingUp, TrendingDown, Users, Heart, Activity,
   AlertCircle, CheckCircle, Lightbulb, BookOpen, ChevronRight,
   Shield, Beaker, Droplet, MessageCircle
 } from "lucide-react"
@@ -21,15 +21,12 @@ interface InsightsPanelProps {
 // Explanations by analyte id (see lib/analytes.ts)
 const testDefinitions: Record<string, {
   definition: string
-  purpose: string
   implications: { high?: string; low?: string; normal?: string }
   relatedTests: string[]
   tips: string[]
-  icon: any
 }> = {
   wbc: {
     definition: "White Blood Cells (Leukocytes) are immune cells that help fight infections, viruses, and foreign invaders in your body.",
-    purpose: "Measures immune system health and ability to fight infections.",
     implications: {
       high: "May indicate infection, inflammation, stress, allergic reaction, or in rare cases, leukemia.",
       low: "May suggest bone marrow problems, autoimmune conditions, or immunodeficiency.",
@@ -37,11 +34,9 @@ const testDefinitions: Record<string, {
     },
     relatedTests: ["Neutrophils", "Lymphocytes", "Monocytes", "Basophils", "Eosinophils"],
     tips: ["Stay well-rested", "Manage stress levels", "Maintain good hygiene"],
-    icon: Shield
   },
   rbc: {
     definition: "Red Blood Cells (Erythrocytes) carry oxygen from your lungs to all tissues and organs throughout your body.",
-    purpose: "Evaluates oxygen-carrying capacity and overall blood health.",
     implications: {
       high: "May indicate dehydration, lung disease, or polycythemia.",
       low: "Often indicates anemia, blood loss, or nutritional deficiency.",
@@ -49,11 +44,9 @@ const testDefinitions: Record<string, {
     },
     relatedTests: ["Hemoglobin", "Hematocrit", "MCV", "MCH", "MCHC"],
     tips: ["Eat iron-rich foods", "Stay hydrated", "Consider B12 and folate"],
-    icon: Droplet
   },
   hemoglobin: {
     definition: "Hemoglobin is the iron-rich protein in red blood cells responsible for carrying oxygen throughout your body.",
-    purpose: "Primary indicator for diagnosing anemia and blood disorders.",
     implications: {
       high: "May indicate dehydration, lung conditions, or living at high altitude.",
       low: "Primary indicator of anemia; may cause fatigue and weakness.",
@@ -61,11 +54,9 @@ const testDefinitions: Record<string, {
     },
     relatedTests: ["RBC", "Hematocrit", "Iron", "Ferritin"],
     tips: ["Include lean meats and leafy greens", "Vitamin C helps iron absorption", "Avoid tea/coffee with meals"],
-    icon: Heart
   },
   hematocrit: {
     definition: "Hematocrit measures the percentage of your blood volume that consists of red blood cells.",
-    purpose: "Helps diagnose anemia, dehydration, and other blood conditions.",
     implications: {
       high: "May indicate dehydration or polycythemia vera.",
       low: "Suggests anemia or fluid overload.",
@@ -73,11 +64,9 @@ const testDefinitions: Record<string, {
     },
     relatedTests: ["RBC", "Hemoglobin", "MCV"],
     tips: ["Monitor hydration levels", "Regular exercise helps"],
-    icon: Activity
   },
   platelets: {
     definition: "Platelets (Thrombocytes) are small blood cells essential for clotting and wound healing.",
-    purpose: "Evaluates blood clotting ability and bleeding risk.",
     implications: {
       high: "May increase clot risk; could indicate inflammation or bone marrow disorder.",
       low: "Increases bleeding risk; may indicate viral infection or medication effect.",
@@ -85,11 +74,9 @@ const testDefinitions: Record<string, {
     },
     relatedTests: ["MPV", "PT", "INR", "aPTT"],
     tips: ["Avoid excessive alcohol", "Report unusual bruising", "Some medications affect platelets"],
-    icon: Shield
   },
   glucose: {
     definition: "Blood glucose measures the amount of sugar in your blood, your body's primary energy source.",
-    purpose: "Screens for diabetes and monitors blood sugar control.",
     implications: {
       high: "May indicate diabetes, prediabetes, or stress response.",
       low: "Can cause dizziness and confusion; may indicate medication effects.",
@@ -97,11 +84,9 @@ const testDefinitions: Record<string, {
     },
     relatedTests: ["HbA1c", "Fasting Insulin", "OGTT"],
     tips: ["Limit refined sugars", "Regular physical activity", "Eat balanced meals"],
-    icon: Activity
   },
   cholesterol: {
     definition: "Total cholesterol measures all types of cholesterol in your blood, important for heart health assessment.",
-    purpose: "Evaluates cardiovascular disease risk.",
     implications: {
       high: "Increases risk of heart disease and stroke.",
       low: "Very low levels may affect hormone production.",
@@ -109,11 +94,9 @@ const testDefinitions: Record<string, {
     },
     relatedTests: ["LDL", "HDL", "Triglycerides", "VLDL"],
     tips: ["Increase fiber intake", "Choose healthy fats", "Regular cardio exercise"],
-    icon: Heart
   },
   creatinine: {
     definition: "Creatinine is a waste product from muscle metabolism, filtered by your kidneys.",
-    purpose: "Primary marker for kidney function assessment.",
     implications: {
       high: "May indicate kidney dysfunction or dehydration.",
       low: "Could suggest low muscle mass or liver disease.",
@@ -121,7 +104,6 @@ const testDefinitions: Record<string, {
     },
     relatedTests: ["BUN", "eGFR", "Uric Acid"],
     tips: ["Stay well hydrated", "Limit protein if advised", "Avoid NSAIDs overuse"],
-    icon: Beaker
   },
 }
 
@@ -131,7 +113,6 @@ function getTestInfo(testName: string) {
   return id ? testDefinitions[id] ?? null : null
 }
 
-// Range position indicator component
 function RangeIndicator({ test }: { test: Test }) {
   const geometry = rangeGeometry(test)
   const { status } = test
@@ -169,14 +150,12 @@ function RangeIndicator({ test }: { test: Test }) {
           style={{ left: `${geometry.start + geometry.width}%`, right: 0 }}
         />
 
-        {/* Labels */}
         <div className="absolute inset-0 flex items-center px-2 text-[8px] font-medium">
           <span className="text-warning/70" style={{ width: `${geometry.start}%` }}>{geometry.start > 12 ? "LOW" : ""}</span>
           <span className="text-success/70 text-center" style={{ width: `${geometry.width}%` }}>NORMAL</span>
           <span className="text-danger/70 text-right flex-1">{geometry.start + geometry.width < 88 ? "HIGH" : ""}</span>
         </div>
 
-        {/* Value marker */}
         <motion.div
           initial={{ left: "0%", scale: 0 }}
           animate={{ left: `${geometry.marker}%`, scale: 1 }}
@@ -229,7 +208,6 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
       animate={{ opacity: 1 }}
       className="space-y-5"
     >
-      {/* Header */}
       <div className="text-center pb-4 border-b border-border">
         <motion.div
           initial={{ scale: 0.8, opacity: 0 }}
@@ -382,10 +360,8 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
   )
 }
 
-// Test Details Component
 function TestDetails({ test, onAskAI }: { test: Test; onAskAI?: (context: string) => void }) {
   const testInfo = getTestInfo(test.name)
-  const Icon = testInfo?.icon || Activity
 
   const getStatusImplication = () => {
     if (!testInfo) return null
@@ -400,7 +376,6 @@ function TestDetails({ test, onAskAI }: { test: Test; onAskAI?: (context: string
       animate={{ opacity: 1 }}
       className="space-y-4"
     >
-      {/* Header */}
       <div className="pb-4 border-b border-border">
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="flex-1">
@@ -417,7 +392,6 @@ function TestDetails({ test, onAskAI }: { test: Test; onAskAI?: (context: string
           </div>
         </div>
 
-        {/* Result visualization */}
         <RangeIndicator test={test} />
       </div>
 

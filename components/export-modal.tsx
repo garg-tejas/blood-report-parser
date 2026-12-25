@@ -107,7 +107,6 @@ export default function ExportModal({ isOpen, onClose, data }: ExportModalProps)
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -116,7 +115,6 @@ export default function ExportModal({ isOpen, onClose, data }: ExportModalProps)
             className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50"
           />
 
-          {/* Modal */}
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -125,7 +123,6 @@ export default function ExportModal({ isOpen, onClose, data }: ExportModalProps)
             className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-md"
           >
             <div className="bg-card border border-border rounded-2xl shadow-2xl overflow-hidden">
-              {/* Header */}
               <div className="relative p-6 border-b border-border bg-gradient-to-br from-primary/10 to-accent/5">
                 <button
                   onClick={onClose}

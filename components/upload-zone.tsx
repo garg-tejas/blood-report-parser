@@ -1,11 +1,11 @@
 "use client"
 
 import type React from "react"
-import { useState, useEffect, useRef } from "react"
+import { useState, useRef } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import type { AnalysisResult } from "@/lib/extraction"
 import { MAX_UPLOAD_BYTES } from "@/lib/upload"
-import { Upload, FileText, CheckCircle2, Activity, FileSearch, HeartPulse, Droplets } from "lucide-react"
+import { Upload, FileText, Activity } from "lucide-react"
 
 interface UploadZoneProps {
   onUploadComplete: (data: AnalysisResult) => void
@@ -13,46 +13,17 @@ interface UploadZoneProps {
   ocrPassphrase: string
 }
 
-const processingSteps = [
-  { id: 1, label: "Uploading document", icon: Upload, duration: 800 },
-  { id: 2, label: "Reading pages", icon: FileSearch, duration: 1500 },
-  { id: 3, label: "Extracting biomarkers", icon: Droplets, duration: 2000 },
-  { id: 4, label: "Analyzing results", icon: Activity, duration: 2500 },
-  { id: 5, label: "Preparing insights", icon: HeartPulse, duration: 1000 },
-]
-
 const ACCEPTED_TYPES = ["application/pdf", "image/png", "image/jpeg"]
 
 export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZoneProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [fileName, setFileName] = useState<string | null>(null)
-  const [currentStep, setCurrentStep] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [onDevice, setOnDevice] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // Simulate processing steps animation
-  useEffect(() => {
-    if (!isProcessing) return
-
-    const timers: NodeJS.Timeout[] = []
-    let cumulativeTime = 0
-
-    processingSteps.forEach((step, idx) => {
-      if (idx > 0) {
-        cumulativeTime += processingSteps[idx - 1].duration
-        timers.push(setTimeout(() => setCurrentStep(idx), cumulativeTime))
-      }
-    })
-
-    return () => {
-      timers.forEach(clearTimeout)
-    }
-  }, [isProcessing])
-
   const processFile = async (file: File) => {
-    setCurrentStep(0)
     setIsProcessing(true)
     setFileName(file.name)
     setError(null)
@@ -102,8 +73,6 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
         throw new Error(data.error || `Server error: ${response.status}`)
       }
 
-      // Small delay to show completion animation
-      await new Promise(resolve => setTimeout(resolve, 500))
       onUploadComplete(data)
     } catch (err) {
       setError((err instanceof Error && err.message) || "Failed to analyze report. Please try again.")
@@ -148,7 +117,6 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
 
   return (
     <div className="w-full">
-      {/* Hidden file input */}
       <input
         ref={fileInputRef}
         type="file"
@@ -177,7 +145,6 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
           card-warm
         `}
       >
-        {/* Subtle pattern background */}
         <div className="absolute inset-0 dot-pattern opacity-20" />
 
         {/* Scanning line animation during processing */}
@@ -204,9 +171,7 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
                 exit={{ opacity: 0, scale: 0.9 }}
                 className="flex flex-col items-center gap-8 py-4"
               >
-                {/* Central processing animation - organic pulse */}
                 <div className="relative">
-                  {/* Outer breathing ring */}
                   <motion.div
                     animate={{ scale: [1, 1.1, 1], opacity: [0.3, 0.6, 0.3] }}
                     transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
@@ -214,7 +179,6 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
                     style={{ margin: "-12px" }}
                   />
 
-                  {/* Main circle */}
                   <motion.div
                     animate={{ rotate: 360 }}
                     transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
@@ -227,7 +191,6 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
                     />
                   </motion.div>
 
-                  {/* Inner circle */}
                   <motion.div
                     animate={{ rotate: -360 }}
                     transition={{ duration: 5, repeat: Infinity, ease: "linear" }}
@@ -239,22 +202,17 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
                     />
                   </motion.div>
 
-                  {/* Center icon */}
                   <motion.div
                     animate={{ scale: [1, 1.1, 1] }}
                     transition={{ duration: 2, repeat: Infinity }}
                     className="absolute inset-0 flex items-center justify-center"
                   >
                     <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center shadow-lg">
-                      {(() => {
-                        const StepIcon = processingSteps[currentStep]?.icon || Activity
-                        return <StepIcon className="w-6 h-6 text-primary-foreground" />
-                      })()}
+                      <Activity className="w-6 h-6 text-primary-foreground" />
                     </div>
                   </motion.div>
                 </div>
 
-                {/* File name */}
                 <div className="text-center space-y-1">
                   <p className="text-lg font-serif font-medium text-foreground mb-2">
                     Analyzing Report
@@ -263,69 +221,8 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
                     {fileName}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Processing...
+                    {onDevice ? "Reading the image on this device" : "This can take up to a minute"}
                   </p>
-                </div>
-
-                {/* Processing steps */}
-                <div className="w-full max-w-sm space-y-2">
-                  {processingSteps.map((step, idx) => {
-                    const StepIcon = step.icon
-                    const isActive = idx === currentStep
-                    const isComplete = idx < currentStep
-
-                    return (
-                      <motion.div
-                        key={step.id}
-                        initial={{ opacity: 0, x: -20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: idx * 0.1 }}
-                        className={`flex items-center gap-3 p-3 rounded-xl transition-all duration-300 ${isActive
-                          ? "bg-primary/10 border border-primary/30"
-                          : isComplete
-                            ? "bg-success/5 border border-success/20"
-                            : "bg-muted/30 border border-border/50"
-                          }`}
-                      >
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${isActive
-                          ? "bg-primary/20"
-                          : isComplete
-                            ? "bg-success/20"
-                            : "bg-muted/50"
-                          }`}>
-                          {isComplete ? (
-                            <CheckCircle2 className="w-4 h-4 text-success" />
-                          ) : isActive ? (
-                            <motion.div
-                              animate={{ rotate: 360 }}
-                              transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }}
-                            >
-                              <StepIcon className="w-4 h-4 text-primary" />
-                            </motion.div>
-                          ) : (
-                            <StepIcon className="w-4 h-4 text-muted-foreground/50" />
-                          )}
-                        </div>
-                        <span className={`text-sm font-medium transition-colors ${isActive
-                          ? "text-primary"
-                          : isComplete
-                            ? "text-success"
-                            : "text-muted-foreground/50"
-                          }`}>
-                          {onDevice && step.id === 1 ? "Opening image on this device" : step.label}
-                        </span>
-                        {isActive && (
-                          <motion.div
-                            animate={{ opacity: [0.5, 1, 0.5] }}
-                            transition={{ duration: 1.5, repeat: Infinity }}
-                            className="ml-auto"
-                          >
-                            <div className="status-dot status-normal" />
-                          </motion.div>
-                        )}
-                      </motion.div>
-                    )
-                  })}
                 </div>
               </motion.div>
             ) : (
@@ -336,7 +233,6 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
                 exit={{ opacity: 0, scale: 0.9 }}
                 className="flex flex-col items-center gap-6"
               >
-                {/* Upload icon with animation */}
                 <motion.div
                   animate={{ y: isDragging ? -10 : 0 }}
                   transition={{ duration: 0.3, type: "spring" }}
@@ -357,7 +253,6 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
                     )}
                   </motion.div>
 
-                  {/* Decorative elements */}
                   {!isDragging && (
                     <>
                       <motion.div
@@ -391,7 +286,6 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
                   </p>
                 </div>
 
-                {/* Supported formats */}
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span className="px-3 py-1.5 rounded-lg bg-muted/50 border border-border font-medium">PDF</span>
                   <span className="px-3 py-1.5 rounded-lg bg-muted/50 border border-border font-medium">PNG</span>
@@ -403,7 +297,6 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
             )}
           </AnimatePresence>
 
-          {/* Error message */}
           <AnimatePresence>
             {error && (
               <motion.div

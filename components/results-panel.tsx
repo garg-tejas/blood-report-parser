@@ -86,7 +86,7 @@ const statusConfig = {
   },
 }
 
-function RangeVisualization({ test, animate = true }: { test: Test; animate?: boolean }) {
+function RangeVisualization({ test }: { test: Test }) {
   const geometry = rangeGeometry(test)
   if (!geometry) {
     return <p className="mt-3 text-[11px] text-muted-foreground">{test.rangeText ? `Reference: ${test.rangeText}` : "No reference range printed"}</p>
@@ -101,11 +101,10 @@ function RangeVisualization({ test, animate = true }: { test: Test; animate?: bo
 
   return (
     <div className="relative h-2.5 group mt-3">
-      {/* Background track */}
       <div className="absolute inset-0 bg-muted/50 rounded-full overflow-hidden">
         {/* Normal range highlight */}
         <motion.div
-          initial={animate ? { opacity: 0 } : false}
+          initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.5, delay: 0.3 }}
           className="absolute h-full bg-success/20 rounded-full"
@@ -116,9 +115,8 @@ function RangeVisualization({ test, animate = true }: { test: Test; animate?: bo
         />
       </div>
 
-      {/* Value marker */}
       <motion.div
-        initial={animate ? { left: "0%", opacity: 0, scale: 0.5 } : false}
+        initial={{ left: "0%", opacity: 0, scale: 0.5 }}
         animate={{ left: `${geometry.marker}%`, opacity: 1, scale: 1 }}
         transition={{ duration: 0.8, ease: [0.34, 1.56, 0.64, 1], delay: 0.2 }}
         className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2"
@@ -129,8 +127,10 @@ function RangeVisualization({ test, animate = true }: { test: Test; animate?: bo
   )
 }
 
-function HealthScoreRing({ score, label, size = 140 }: { score: number; label: Stats["label"]; size?: number }) {
-  const radius = (size - 20) / 2
+const RING_SIZE = 140
+
+function HealthScoreRing({ score, label }: { score: number; label: Stats["label"] }) {
+  const radius = (RING_SIZE - 20) / 2
   const circumference = 2 * Math.PI * radius
   const strokeDashoffset = circumference - (score / 100) * circumference
 
@@ -143,7 +143,7 @@ function HealthScoreRing({ score, label, size = 140 }: { score: number; label: S
   const colors = getScoreColor()
 
   return (
-    <div className="relative health-ring" style={{ width: size, height: size }}>
+    <div className="relative health-ring" style={{ width: RING_SIZE, height: RING_SIZE }}>
       <svg className="w-full h-full transform -rotate-90">
         <defs>
           <linearGradient id="scoreGradientGood" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -159,20 +159,18 @@ function HealthScoreRing({ score, label, size = 140 }: { score: number; label: S
             <stop offset="100%" stopColor="oklch(0.65 0.16 25)" />
           </linearGradient>
         </defs>
-        {/* Background circle */}
         <circle
-          cx={size / 2}
-          cy={size / 2}
+          cx={RING_SIZE / 2}
+          cy={RING_SIZE / 2}
           r={radius}
           stroke="currentColor"
           strokeWidth="10"
           fill="none"
           className="text-muted/30"
         />
-        {/* Progress circle */}
         <motion.circle
-          cx={size / 2}
-          cy={size / 2}
+          cx={RING_SIZE / 2}
+          cy={RING_SIZE / 2}
           r={radius}
           stroke={colors.stroke}
           strokeWidth="10"
@@ -211,7 +209,6 @@ export default function ResultsPanel({
 
   const tests = useMemo(() => toViewTests(data.tests), [data])
 
-  // Group by category
   const categorizedTests = useMemo(() => {
     return tests.reduce((acc: Record<string, Test[]>, test) => {
       if (!acc[test.category]) acc[test.category] = []
@@ -263,10 +260,8 @@ export default function ResultsPanel({
         className="relative overflow-hidden rounded-2xl card-warm p-6"
       >
         <div className="flex flex-col sm:flex-row items-center gap-6">
-          {/* Score Ring */}
           <HealthScoreRing score={stats.score} label={stats.label} />
 
-          {/* Stats */}
           <div className="flex-1 w-full">
             <div className="mb-4">
               <h2 className="text-xl font-serif font-medium text-foreground mb-1">Your Results</h2>
@@ -275,7 +270,6 @@ export default function ResultsPanel({
               </p>
             </div>
 
-            {/* Mini stat cards */}
             <div className="grid grid-cols-3 gap-3">
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
@@ -386,7 +380,6 @@ export default function ResultsPanel({
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 + categoryIdx * 0.05 }}
             >
-              {/* Category Header */}
               <button
                 onClick={() => toggleCategory(category)}
                 className={`
@@ -427,7 +420,6 @@ export default function ResultsPanel({
                 </motion.div>
               </button>
 
-              {/* Test Cards */}
               <AnimatePresence>
                 {isExpanded && (
                   <motion.div
@@ -465,7 +457,6 @@ export default function ResultsPanel({
                               ${test.status === "abnormal" ? "breathe-danger" : ""}
                             `}
                           >
-                            {/* Abnormal indicator dot */}
                             {test.status === "abnormal" && (
                               <motion.div
                                 animate={{ scale: [1, 1.2, 1], opacity: [0.6, 1, 0.6] }}
@@ -474,7 +465,6 @@ export default function ResultsPanel({
                               />
                             )}
 
-                            {/* Content */}
                             <div className="flex items-start justify-between gap-3 mb-1">
                               <div className="flex-1 min-w-0">
                                 <h4 className="font-medium text-sm text-foreground truncate">{test.name}</h4>
@@ -488,10 +478,8 @@ export default function ResultsPanel({
                               </div>
                             </div>
 
-                            {/* Range Visualization */}
-                            <RangeVisualization test={test} animate={true} />
+                            <RangeVisualization test={test} />
 
-                            {/* Hover hint */}
                             <motion.div
                               initial={{ opacity: 0, y: 5 }}
                               animate={{ opacity: isHighlighted ? 1 : 0, y: isHighlighted ? 0 : 5 }}

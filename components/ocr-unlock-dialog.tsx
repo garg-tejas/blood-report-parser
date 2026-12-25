@@ -46,7 +46,6 @@ export function OcrUnlockDialog({ open, onOpenChange, onUnlocked }: OcrUnlockDia
   }, [])
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  // Countdown effect
   useEffect(() => {
     if (cooldownSeconds <= 0) return
     const id = window.setTimeout(() => setCooldownSeconds(cooldownSeconds - 1), 1000)

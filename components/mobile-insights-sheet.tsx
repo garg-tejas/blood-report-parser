@@ -26,11 +26,8 @@ export default function MobileInsightsSheet({
 }: MobileInsightsSheetProps) {
   // Prevent body scroll when sheet is open
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden"
-    } else {
-      document.body.style.overflow = ""
-    }
+    if (!isOpen) return
+    document.body.style.overflow = "hidden"
     return () => {
       document.body.style.overflow = ""
     }
@@ -40,7 +37,6 @@ export default function MobileInsightsSheet({
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -49,7 +45,6 @@ export default function MobileInsightsSheet({
             className="fixed inset-0 bg-background/60 backdrop-blur-sm z-40 lg:hidden"
           />
 
-          {/* Sheet */}
           <motion.div
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
@@ -58,12 +53,10 @@ export default function MobileInsightsSheet({
             className="fixed bottom-0 left-0 right-0 z-50 lg:hidden max-h-[85vh] flex flex-col"
           >
             <div className="bg-card rounded-t-3xl border-t border-border shadow-2xl flex flex-col min-h-0">
-              {/* Drag handle */}
               <div className="flex justify-center pt-3 pb-1 flex-shrink-0">
                 <div className="w-12 h-1 rounded-full bg-border" />
               </div>
 
-              {/* Header */}
               <div className="flex items-center justify-between px-5 py-3 border-b border-border flex-shrink-0">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center border border-primary/20">
@@ -86,7 +79,6 @@ export default function MobileInsightsSheet({
                 </button>
               </div>
 
-              {/* Content */}
               <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 scrollbar-thin">
                 <InsightsPanel
                   selectedTest={selectedTest}

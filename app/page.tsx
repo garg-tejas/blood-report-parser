@@ -10,7 +10,7 @@ import ExportModal from "@/components/export-modal"
 import MobileInsightsSheet from "@/components/mobile-insights-sheet"
 import {
   Upload, Download, Activity, Shield,
-  HeartPulse, FileText, ArrowRight,
+  HeartPulse, FileText,
   Lock, Clock, Droplets, Info
 } from "lucide-react"
 import { OcrUnlockDialog } from "@/components/ocr-unlock-dialog"
@@ -18,7 +18,6 @@ import type { AnalysisResult } from "@/lib/extraction"
 import { clearResult, loadResult, saveResult } from "@/lib/saved-results"
 import type { ViewTest } from "@/lib/view-model"
 
-// Organic floating shape component
 function OrganicBlob({ className, delay = 0 }: { className?: string; delay?: number }) {
   return (
     <motion.div
@@ -93,14 +92,9 @@ export default function Home() {
     }
   }
 
-  const handleTestHover = useCallback((test: ViewTest | null) => {
-    setHoveredTest(test)
-  }, [])
-
   const handleTestSelect = useCallback((test: ViewTest | null) => {
     setSelectedTest(test)
     setHoveredTest(null)
-    // Open mobile insights sheet on mobile devices
     if (test && window.innerWidth < 1024) {
       setMobileInsightsOpen(true)
     }
@@ -119,23 +113,15 @@ export default function Home() {
     <main className="min-h-screen bg-background text-foreground relative overflow-hidden">
       {/* Warm ambient background */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden">
-        {/* Primary warm blob */}
         <OrganicBlob
           className="w-[600px] h-[600px] -top-48 -left-48 bg-primary/20"
           delay={0}
         />
-        {/* Accent blob */}
         <OrganicBlob
           className="w-[500px] h-[500px] -bottom-32 -right-32 bg-accent/15"
           delay={2}
         />
-        {/* Subtle center glow */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-gradient-radial from-primary/5 to-transparent rounded-full" />
-
-        {/* Subtle dot pattern */}
         <div className="absolute inset-0 dot-pattern opacity-30" />
-
-        {/* Paper texture */}
         <div className="absolute inset-0 paper-texture" />
       </div>
 
@@ -223,7 +209,6 @@ export default function Home() {
                 <div className="max-w-4xl mx-auto">
                   {/* Main hero content */}
                   <div className="text-center mb-12 md:mb-16 relative">
-                    {/* Decorative element */}
                     <motion.div
                       initial={{ opacity: 0, scale: 0 }}
                       animate={{ opacity: 1, scale: 1 }}
@@ -233,7 +218,6 @@ export default function Home() {
                       <HeartPulse className="w-10 h-10 text-primary" />
                     </motion.div>
 
-                    {/* Main heading - Editorial style */}
                     <motion.h1
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
@@ -245,7 +229,6 @@ export default function Home() {
                       <span className="text-gradient-primary">Blood Report</span>
                     </motion.h1>
 
-                    {/* Subtitle */}
                     <motion.p
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
@@ -339,7 +322,6 @@ export default function Home() {
                           className="group relative"
                         >
                           <div className="relative p-6 rounded-2xl card-warm hover-lift">
-                            {/* Step number */}
                             <div className="absolute top-4 right-4 text-5xl font-serif font-light text-primary/10">
                               {feature.step}
                             </div>
@@ -396,7 +378,7 @@ export default function Home() {
                     data={testData}
                     onAskAI={handleAskAI}
                     onTestSelect={handleTestSelect}
-                    onTestHover={handleTestHover}
+                    onTestHover={setHoveredTest}
                     selectedTest={selectedTest}
                     hoveredTest={hoveredTest}
                   />

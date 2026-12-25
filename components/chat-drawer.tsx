@@ -68,12 +68,10 @@ export default function ChatDrawer({
     setTimeout(() => inputRef.current?.focus(), 100)
   }, [request])
 
-  // Scroll to bottom on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages])
 
-  // Focus input when drawer opens
   useEffect(() => {
     if (isOpen) {
       setTimeout(() => inputRef.current?.focus(), 300)
@@ -116,10 +114,6 @@ export default function ChatDrawer({
     }
   }
 
-  const handleClearChat = () => {
-    setMessages([])
-  }
-
   const drawerHeight = isMaximized ? "100vh" : "75vh"
 
   return (
@@ -140,7 +134,6 @@ export default function ChatDrawer({
               onClick={() => onOpenChange(true)}
               className="relative group flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-primary to-accent text-primary-foreground font-medium shadow-2xl glow-primary"
             >
-              {/* Glow effect */}
               <div className="absolute inset-0 rounded-2xl bg-gradient-to-r from-primary to-accent opacity-0 group-hover:opacity-50 blur-xl transition-opacity" />
 
               <div className="relative flex items-center gap-3">
@@ -220,7 +213,7 @@ export default function ChatDrawer({
                   <div className="flex items-center gap-1.5">
                     {messages.length > 0 && (
                       <button
-                        onClick={handleClearChat}
+                        onClick={() => setMessages([])}
                         className="p-2 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                         title="Clear chat"
                       >
@@ -333,7 +326,6 @@ export default function ChatDrawer({
                         </motion.div>
                       ))}
 
-                      {/* Loading indicator */}
                       {isLoading && (
                         <motion.div
                           initial={{ opacity: 0 }}
