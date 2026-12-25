@@ -1,10 +1,12 @@
 import type { jsPDF } from "jspdf"
-import type { BloodTest } from "./extraction.ts"
+import { summarise, type BloodTest } from "./extraction.ts"
 import { toFhirBundle } from "./fhir.ts"
 
 export interface ReportData {
   tests: BloodTest[]
 }
+
+type Rgb = [number, number, number]
 
 const today = () => new Date().toISOString().split("T")[0]
 
@@ -55,7 +57,12 @@ export function pdfText(value: string): string {
   return value.replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/[–—−]/g, "-").replace(/μ/g, "µ").replace(/⁹/g, "^9")
 }
 
-// Generate PDF report
+function byCategory(tests: BloodTest[]): [string, BloodTest[]][] {
+  const groups: Record<string, BloodTest[]> = {}
+  for (const test of tests) (groups[test.category] ??= []).push(test)
+  return Object.entries(groups)
+}
+
 export async function generatePDF(data: ReportData): Promise<jsPDF> {
   const { jsPDF } = await import("jspdf")
   const doc = new jsPDF({
@@ -70,15 +77,13 @@ export async function generatePDF(data: ReportData): Promise<jsPDF> {
   const contentWidth = pageWidth - margin * 2
   let y = margin
 
-  // Colors
-  const primaryColor: [number, number, number] = [139, 58, 74] // #8B3A4A
-  const textColor: [number, number, number] = [51, 51, 51]
-  const mutedColor: [number, number, number] = [128, 128, 128]
-  const successColor: [number, number, number] = [34, 139, 34]
-  const dangerColor: [number, number, number] = [178, 34, 34]
-  const warningColor: [number, number, number] = [184, 134, 11]
+  const primaryColor: Rgb = [139, 58, 74] // #8B3A4A
+  const textColor: Rgb = [51, 51, 51]
+  const mutedColor: Rgb = [128, 128, 128]
+  const successColor: Rgb = [34, 139, 34]
+  const dangerColor: Rgb = [178, 34, 34]
+  const warningColor: Rgb = [184, 134, 11]
 
-  // Header
   doc.setFillColor(...primaryColor)
   doc.rect(0, 0, pageWidth, 35, "F")
 
@@ -93,61 +98,32 @@ export async function generatePDF(data: ReportData): Promise<jsPDF> {
 
   y = 45
 
-  // Summary section
-  const totalTests = data.tests.length
-  const normalCount = data.tests.filter(t => t.status === "Normal").length
-  const abnormalCount = totalTests - normalCount
-
   doc.setTextColor(...textColor)
   doc.setFontSize(14)
   doc.setFont("helvetica", "bold")
   doc.text("Summary", margin, y)
   y += 8
 
-  // Summary boxes
+  const summary = summarise(data.tests)
   const boxWidth = (contentWidth - 10) / 3
   const boxHeight = 20
-
-  // Total tests box
-  doc.setFillColor(240, 240, 240)
-  doc.roundedRect(margin, y, boxWidth, boxHeight, 3, 3, "F")
-  doc.setFontSize(16)
-  doc.setFont("helvetica", "bold")
-  doc.setTextColor(...textColor)
-  doc.text(String(totalTests), margin + boxWidth / 2, y + 10, { align: "center" })
-  doc.setFontSize(8)
-  doc.setTextColor(...mutedColor)
-  doc.text("Total Tests", margin + boxWidth / 2, y + 16, { align: "center" })
-
-  // Normal tests box
-  doc.setFillColor(220, 252, 231)
-  doc.roundedRect(margin + boxWidth + 5, y, boxWidth, boxHeight, 3, 3, "F")
-  doc.setFontSize(16)
-  doc.setFont("helvetica", "bold")
-  doc.setTextColor(...successColor)
-  doc.text(String(normalCount), margin + boxWidth + 5 + boxWidth / 2, y + 10, { align: "center" })
-  doc.setFontSize(8)
-  doc.text("Normal", margin + boxWidth + 5 + boxWidth / 2, y + 16, { align: "center" })
-
-  // Abnormal tests box
-  doc.setFillColor(254, 226, 226)
-  doc.roundedRect(margin + (boxWidth + 5) * 2, y, boxWidth, boxHeight, 3, 3, "F")
-  doc.setFontSize(16)
-  doc.setFont("helvetica", "bold")
-  doc.setTextColor(...dangerColor)
-  doc.text(String(abnormalCount), margin + (boxWidth + 5) * 2 + boxWidth / 2, y + 10, { align: "center" })
-  doc.setFontSize(8)
-  doc.text("Attention", margin + (boxWidth + 5) * 2 + boxWidth / 2, y + 16, { align: "center" })
+  const summaryBox = (index: number, label: string, count: number, fill: Rgb, color: Rgb, labelColor = color) => {
+    const x = margin + (boxWidth + 5) * index
+    doc.setFillColor(...fill)
+    doc.roundedRect(x, y, boxWidth, boxHeight, 3, 3, "F")
+    doc.setFontSize(16)
+    doc.setFont("helvetica", "bold")
+    doc.setTextColor(...color)
+    doc.text(String(count), x + boxWidth / 2, y + 10, { align: "center" })
+    doc.setFontSize(8)
+    doc.setTextColor(...labelColor)
+    doc.text(label, x + boxWidth / 2, y + 16, { align: "center" })
+  }
+  summaryBox(0, "Total Tests", summary.total, [240, 240, 240], textColor, mutedColor)
+  summaryBox(1, "Normal", summary.normal, [220, 252, 231], successColor)
+  summaryBox(2, "Attention", summary.abnormal, [254, 226, 226], dangerColor)
 
   y += boxHeight + 15
-
-  // Group tests by category
-  const categories = data.tests.reduce((acc, test) => {
-    const cat = test.category || "Other"
-    if (!acc[cat]) acc[cat] = []
-    acc[cat].push(test)
-    return acc
-  }, {} as Record<string, BloodTest[]>)
 
   /** Text cut to its column, with an ellipsis, so cells never overlap. */
   const fit = (value: string, width: number) => {
@@ -157,105 +133,69 @@ export async function generatePDF(data: ReportData): Promise<jsPDF> {
     return `${out}...`
   }
 
-  // Table header
   const colWidths = [contentWidth * 0.35, contentWidth * 0.15, contentWidth * 0.15, contentWidth * 0.2, contentWidth * 0.15]
 
-  for (const [category, tests] of Object.entries(categories)) {
-    // Check if we need a new page
-    if (y > pageHeight - 50) {
-      doc.addPage()
-      y = margin
-    }
-
-    // Category header
+  const tableHeader = (title: string) => {
     doc.setFillColor(248, 248, 248)
     doc.rect(margin, y, contentWidth, 8, "F")
     doc.setTextColor(...primaryColor)
     doc.setFontSize(11)
     doc.setFont("helvetica", "bold")
-    doc.text(category, margin + 3, y + 5.5)
+    doc.text(title, margin + 3, y + 5.5)
     y += 12
 
-    // Table headers
     doc.setFillColor(245, 245, 245)
     doc.rect(margin, y, contentWidth, 7, "F")
     doc.setTextColor(...mutedColor)
     doc.setFontSize(8)
     doc.setFont("helvetica", "bold")
-
     let x = margin + 3
-    const headers = ["Test Name", "Value", "Unit", "Normal Range", "Status"]
-    headers.forEach((header, i) => {
+    ;["Test Name", "Value", "Unit", "Normal Range", "Status"].forEach((header, i) => {
       doc.text(header, x, y + 5)
       x += colWidths[i]
     })
     y += 10
-
-    // Test rows
     doc.setFont("helvetica", "normal")
     doc.setFontSize(9)
+  }
 
-    for (const test of tests) {
-      // Check if we need a new page
+  for (const [category, tests] of byCategory(data.tests)) {
+    if (y > pageHeight - 50) {
+      doc.addPage()
+      y = margin
+    }
+    tableHeader(category)
+
+    for (const [index, test] of tests.entries()) {
       if (y > pageHeight - 20) {
         doc.addPage()
         y = margin
-
-        // Repeat category header on new page
-        doc.setFillColor(248, 248, 248)
-        doc.rect(margin, y, contentWidth, 8, "F")
-        doc.setTextColor(...primaryColor)
-        doc.setFontSize(11)
-        doc.setFont("helvetica", "bold")
-        doc.text(`${category} (continued)`, margin + 3, y + 5.5)
-        y += 12
-
-        // Repeat table headers
-        doc.setFillColor(245, 245, 245)
-        doc.rect(margin, y, contentWidth, 7, "F")
-        doc.setTextColor(...mutedColor)
-        doc.setFontSize(8)
-        doc.setFont("helvetica", "bold")
-
-        let headerX = margin + 3
-        headers.forEach((header, i) => {
-          doc.text(header, headerX, y + 5)
-          headerX += colWidths[i]
-        })
-        y += 10
-        doc.setFont("helvetica", "normal")
-        doc.setFontSize(9)
+        tableHeader(`${category} (continued)`)
       }
 
-      // Alternate row background
-      if (tests.indexOf(test) % 2 === 0) {
+      if (index % 2 === 0) {
         doc.setFillColor(252, 252, 252)
         doc.rect(margin, y - 3, contentWidth, 8, "F")
       }
 
-      x = margin + 3
+      let x = margin + 3
       doc.setTextColor(...textColor)
 
-      // Test name
       doc.text(fit(test.test_name, colWidths[0]), x, y + 2)
       x += colWidths[0]
 
-      // Value
       doc.setFont("helvetica", "bold")
       doc.text(fit(test.value, colWidths[1]), x, y + 2)
       doc.setFont("helvetica", "normal")
       x += colWidths[1]
 
-      // Unit
       doc.setTextColor(...mutedColor)
       doc.text(fit(test.unit || "-", colWidths[2]), x, y + 2)
       x += colWidths[2]
 
-      // Normal range
       doc.text(fit(test.normal_range || "-", colWidths[3]), x, y + 2)
       x += colWidths[3]
 
-      // Status with color
       const statusColor = test.status === "Normal" ? successColor :
                           test.status === "High" ? dangerColor : warningColor
       doc.setTextColor(...statusColor)
@@ -269,7 +209,6 @@ export async function generatePDF(data: ReportData): Promise<jsPDF> {
     y += 8
   }
 
-  // Footer
   const footerY = pageHeight - 15
   doc.setTextColor(...mutedColor)
   doc.setFontSize(8)
@@ -289,7 +228,6 @@ export async function generatePDF(data: ReportData): Promise<jsPDF> {
   return doc
 }
 
-// Download PDF file
 export async function downloadPDF(data: ReportData, filename = "blood-report") {
   const doc = await generatePDF(data)
   doc.save(`${filename}-${today()}.pdf`)
@@ -326,18 +264,9 @@ export function buildPrintHtml(data: ReportData): string {
     </style>
   `
 
-  const totalTests = data.tests.length
-  const normalCount = data.tests.filter(t => t.status === "Normal").length
-  const abnormalCount = totalTests - normalCount
+  const summary = summarise(data.tests)
 
-  const categories = data.tests.reduce((acc, test) => {
-    const cat = test.category || "Other"
-    if (!acc[cat]) acc[cat] = []
-    acc[cat].push(test)
-    return acc
-  }, {} as Record<string, BloodTest[]>)
-
-  const categoriesHTML = Object.entries(categories).map(([category, tests]) => `
+  const categoriesHTML = byCategory(data.tests).map(([category, tests]) => `
     <div class="category">
       <div class="category-header">${escapeHtml(category)}</div>
       <table>
@@ -380,15 +309,15 @@ export function buildPrintHtml(data: ReportData): string {
 
         <div class="summary">
           <div class="summary-box total">
-            <div class="value">${totalTests}</div>
+            <div class="value">${summary.total}</div>
             <div class="label">Total Tests</div>
           </div>
           <div class="summary-box normal">
-            <div class="value">${normalCount}</div>
+            <div class="value">${summary.normal}</div>
             <div class="label">Normal</div>
           </div>
           <div class="summary-box abnormal">
-            <div class="value">${abnormalCount}</div>
+            <div class="value">${summary.abnormal}</div>
             <div class="label">Attention</div>
           </div>
         </div>
