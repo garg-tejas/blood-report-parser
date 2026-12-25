@@ -43,9 +43,10 @@ A third path never calls the server:
 
 Whichever path ran, the output is treated as untrusted and validated in `lib/extraction.ts`:
 
-- **Status is recomputed, not trusted.** Each row's value is compared with its reference range (`12-15`, `4,000 – 11,000`, `1,50,000 - 4,10,000`, `<5`, `>=3`, with exclusive and inclusive bounds). A computed High/Low/Normal overrides the model's label. The label is used only when the range or value is non-numeric, and is then marked "as reported, not checked". Rows with no trustworthy status are dropped and reported as `skipped`, by name, on the results page.
+- **Status is recomputed, not trusted.** Each row's value is compared with its reference range (`12-15`, `4,000 – 11,000`, `1,50,000 - 4,10,000`, `<5`, `>=3`, with exclusive and inclusive bounds). A computed High/Low/Normal overrides the model's label. The label is used only when the range or value cannot be compared, and is then marked "as reported, not checked". Rows with no trustworthy status are dropped and reported as `skipped`, by name, on the results page.
+- **No guessing at whose range it is.** A range printed per sex or age (`12-15 F, 13-17 M`), a second range on the same row, or a range cut off by a decimal comma is never applied. The report's own flag is shown instead, or the row is skipped by name.
 - **Lost decimal points are caught.** OCR reads `4.5 - 5.5` as `45-55`, which turns a normal result into a false "Low". For 13 common analytes, a range several times away from its usual magnitude for that unit is rejected.
-- **Critical values are flagged.** Potassium, sodium, calcium, glucose, haemoglobin, haematocrit, platelets and white cells are checked against [Labcorp's published critical-call limits](https://www.labcorp.com/content/dam/labcorp/drupal/811850_DX_TL_Critical(Panic)Values011924_FINAL.pdf), with unit conversion. An unknown unit gives no flag, never a guess.
+- **Critical values are flagged.** Potassium, sodium, calcium, glucose, haemoglobin, haematocrit, platelets and white cells are checked against [Labcorp's published critical-call limits](https://www.labcorp.com/content/dam/labcorp/drupal/811850_DX_TL_Critical(Panic)Values011924_FINAL.pdf), with unit conversion. Results past the analyser's limit count too: `>600` glucose is critical, because every possible value is. An unknown unit gives no flag, never a guess.
 - **Robust JSON extraction.** A string-aware balanced-brace scanner pulls the JSON out of fenced or chatty output, and truncated or invalid output maps to a specific user-facing error.
 - **Schema coercion.** Names and values are required, fields are trimmed and length-bounded, and categories are checked against the fixed taxonomy.
 - **Content-based upload checks.** Files are identified by magic bytes (`%PDF-`, PNG and JPEG signatures), not the client-declared type. Size is capped at 4 MB.
@@ -82,7 +83,7 @@ The samples share one lab template and the rules were developed against them, so
 - Biomarker cards grouped by clinical category, with a detail panel that updates on hover or click
 - A weighted 0-100 health score, `(total − 1.5·abnormal − 0.5·borderline) / total`, with a radial gauge. Borderline means in range but within 2.5% of a limit, and a critical value always reads "Needs Attention"
 - A slide-up chat assistant that receives the full report, the selected biomarker and the recent conversation
-- Exports to PDF, CSV, JSON, print, and an **HL7 FHIR R4** bundle with LOINC codes, for use in health-record software
+- Exports to PDF, CSV, JSON, print (with critical flags, unread rows and unchecked statuses marked), and an **HL7 FHIR R4** bundle with LOINC codes, for use in health-record software
 - Responsive split-pane layout on desktop and a stacked layout on mobile
 - Results persist in `localStorage` for 24 hours
 
@@ -92,7 +93,7 @@ The samples share one lab template and the rules were developed against them, so
 pnpm lint && pnpm exec tsc --noEmit && pnpm test && pnpm build
 ```
 
-62 tests run offline with Node's built-in runner and need no keys or network. They cover range parsing, status computation, JSON extraction, row validation, upload sniffing, the OCR access gate and the rate limiter, plus the real API route handlers against a fake provider, critical values, exports and the evaluation itself. CI runs lint, type-check, tests, build and `pnpm audit --prod`.
+75 tests run offline with Node's built-in runner and need no keys or network. They cover range parsing, status computation, JSON extraction, row validation, upload sniffing, the OCR access gate and the rate limiter, plus the real API route handlers against a fake provider, critical values, exports and the evaluation itself. CI runs lint, type-check, tests, build and `pnpm audit --prod`.
 
 ## Setup
 
