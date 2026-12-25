@@ -9,8 +9,8 @@ import { Upload, FileText, CheckCircle2, Activity, FileSearch, HeartPulse, Dropl
 
 interface UploadZoneProps {
   onUploadComplete: (data: AnalysisResult) => void
-  ocrEnabled?: boolean
-  ocrPassphrase?: string
+  /** Set when OCR mode is on. */
+  ocrPassphrase: string
 }
 
 const processingSteps = [
@@ -23,7 +23,7 @@ const processingSteps = [
 
 const ACCEPTED_TYPES = ["application/pdf", "image/png", "image/jpeg"]
 
-export default function UploadZone({ onUploadComplete, ocrEnabled = false, ocrPassphrase = "" }: UploadZoneProps) {
+export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZoneProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [fileName, setFileName] = useState<string | null>(null)
@@ -79,7 +79,7 @@ export default function UploadZone({ onUploadComplete, ocrEnabled = false, ocrPa
     const formData = new FormData()
     formData.append("file", file)
 
-    if (ocrEnabled && ocrPassphrase) {
+    if (ocrPassphrase) {
       formData.append("ocrEnabled", "true")
       formData.append("passphrase", ocrPassphrase)
     }

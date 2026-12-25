@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion"
 import UploadZone from "@/components/upload-zone"
 import ResultsPanel from "@/components/results-panel"
 import InsightsPanel from "@/components/insights-panel"
-import ChatDrawer from "@/components/chat-drawer"
+import ChatDrawer, { type ChatRequest } from "@/components/chat-drawer"
 import ExportModal from "@/components/export-modal"
 import MobileInsightsSheet from "@/components/mobile-insights-sheet"
 import {
@@ -45,10 +45,10 @@ export default function Home() {
   const [selectedTest, setSelectedTest] = useState<ViewTest | null>(null)
   const [hoveredTest, setHoveredTest] = useState<ViewTest | null>(null)
   const [chatOpen, setChatOpen] = useState(false)
-  const [chatContext, setChatContext] = useState<string>("")
+  const [chatRequest, setChatRequest] = useState<ChatRequest | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [mobileInsightsOpen, setMobileInsightsOpen] = useState(false)
-  const [ocrUnlocked, setOcrUnlocked] = useState(false)
+  // Held in memory only: a stored passphrase would outlive the visit in plain text.
   const [ocrPassphrase, setOcrPassphrase] = useState("")
   const [ocrDialogOpen, setOcrDialogOpen] = useState(false)
 
@@ -63,20 +63,6 @@ export default function Home() {
       }
     } catch {
       // Storage can be blocked; start fresh
-    }
-  }, [])
-
-  // Hydrate OCR state from sessionStorage
-  useEffect(() => {
-    try {
-      const unlocked = window.sessionStorage.getItem("ocrUnlocked") === "true"
-      const phrase = window.sessionStorage.getItem("ocrPassphrase") || ""
-      if (unlocked && phrase) {
-        setOcrUnlocked(true)
-        setOcrPassphrase(phrase)
-      }
-    } catch {
-      // ignore
     }
   }, [])
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -97,7 +83,9 @@ export default function Home() {
     setTestData(null)
     setSelectedTest(null)
     setHoveredTest(null)
-    // Clear saved data
+    setChatOpen(false)
+    setChatRequest(null)
+    setMobileInsightsOpen(false)
     try {
       clearResult(localStorage)
     } catch {
@@ -118,20 +106,11 @@ export default function Home() {
     }
   }, [])
 
-  const handleAskAI = useCallback((context: string) => {
-    setChatContext(context)
+  const handleAskAI = useCallback((question: string) => {
+    setChatRequest({ question })
     setChatOpen(true)
-  }, [])
-
-  const handleOcrUnlocked = useCallback((phrase: string) => {
-    setOcrUnlocked(true)
-    setOcrPassphrase(phrase)
-    try {
-      window.sessionStorage.setItem("ocrUnlocked", "true")
-      window.sessionStorage.setItem("ocrPassphrase", phrase)
-    } catch {
-      // ignore
-    }
+    // The sheet sits above the chat on small screens.
+    setMobileInsightsOpen(false)
   }, [])
 
   const activeTest = selectedTest || hoveredTest
@@ -212,15 +191,16 @@ export default function Home() {
               animate={{ opacity: 1, scale: 1 }}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              onClick={() => setOcrDialogOpen(true)}
+              onClick={() => (ocrPassphrase ? setOcrPassphrase("") : setOcrDialogOpen(true))}
+              aria-pressed={Boolean(ocrPassphrase)}
               className="px-3 md:px-4 py-2 rounded-xl bg-secondary/60 hover:bg-secondary border border-border/60 transition-all flex items-center gap-2 text-xs md:text-sm"
             >
               <Lock className="w-3 h-3 md:w-4 md:h-4" />
               <span className="font-medium hidden sm:inline">
-                {ocrUnlocked ? "Secure mode active" : "Activate secure mode"}
+                {ocrPassphrase ? "Turn off OCR mode" : "Turn on OCR mode"}
               </span>
               <span className="font-medium sm:hidden">
-                {ocrUnlocked ? "Secure" : "Secure mode"}
+                {ocrPassphrase ? "OCR on" : "OCR"}
               </span>
             </motion.button>
           </div>
@@ -312,7 +292,6 @@ export default function Home() {
                   >
                     <UploadZone
                       onUploadComplete={handleUploadComplete}
-                      ocrEnabled={ocrUnlocked}
                       ocrPassphrase={ocrPassphrase}
                     />
                   </motion.div>
@@ -384,12 +363,11 @@ export default function Home() {
                     className="mt-16 text-center pb-8"
                   >
                     <p className="text-sm text-muted-foreground/60 max-w-md mx-auto">
-                      Your data is processed locally and never stored on our servers.
-                      We respect your privacy completely.
+                      Your report is never stored on our servers.
                     </p>
                     <p className="text-sm text-muted-foreground/80 max-w-md mx-auto mt-3">
                       In on-device mode the image never leaves your browser. In the default AI mode the file is sent
-                      to Google Gemini for extraction (secure mode also uses Z.ai), and chat questions are sent to
+                      to Google Gemini for extraction (OCR mode sends it to Z.ai, and the text to Gemini), and chat questions are sent to
                       Gemini with your results. Results stay in this browser for up to 24 hours. This is not medical advice.
                     </p>
                   </motion.div>
@@ -455,7 +433,7 @@ export default function Home() {
           selectedTest={activeTest}
           isOpen={chatOpen}
           onOpenChange={setChatOpen}
-          initialContext={chatContext}
+          request={chatRequest}
         />
       )}
 
@@ -463,7 +441,7 @@ export default function Home() {
       <OcrUnlockDialog
         open={ocrDialogOpen}
         onOpenChange={setOcrDialogOpen}
-        onUnlocked={handleOcrUnlocked}
+        onUnlocked={setOcrPassphrase}
       />
 
       {/* Export Modal */}

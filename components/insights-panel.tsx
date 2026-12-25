@@ -9,7 +9,7 @@ import {
 import { useMemo } from "react"
 import { identifyAnalyte } from "@/lib/analytes"
 import type { AnalysisResult } from "@/lib/extraction"
-import { rangeGeometry, type ViewTest as Test } from "@/lib/view-model"
+import { healthStats, rangeGeometry, toViewTests, type ViewTest as Test } from "@/lib/view-model"
 
 interface InsightsPanelProps {
   selectedTest: Test | null
@@ -199,9 +199,7 @@ function RangeIndicator({ test }: { test: Test }) {
 function HealthSummary({ allData }: { allData: AnalysisResult }) {
   const analysis = useMemo(() => {
     const tests = allData.tests
-    const totalTests = tests.length
-    const abnormal = tests.filter((t) => t.status === "High" || t.status === "Low").length
-    const normal = tests.filter((t) => t.status === "Normal").length
+    const { normal, borderline, abnormal } = healthStats(toViewTests(tests))
 
     // Group by category
     const categories: Record<string, { total: number; abnormal: number }> = {}
@@ -214,7 +212,7 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
 
     const abnormalTests = tests.filter((t) => t.status === "High" || t.status === "Low")
 
-    return { totalTests, abnormal, normal, categories, abnormalTests }
+    return { normal, borderline, abnormal, categories, abnormalTests }
   }, [allData])
 
   const getCategoryIcon = (cat: string) => {
@@ -248,7 +246,7 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
       </div>
 
       {/* Quick stats */}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -260,6 +258,18 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
             <span className="text-xs text-success/80 font-medium">Normal</span>
           </div>
           <div className="text-2xl font-mono font-bold text-success">{analysis.normal}</div>
+        </motion.div>
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.18 }}
+          className="p-3 rounded-xl bg-warning/10 border border-warning/20"
+        >
+          <div className="flex items-center gap-2 mb-1">
+            <AlertCircle className="w-4 h-4 text-warning" />
+            <span className="text-xs text-warning/80 font-medium">Borderline</span>
+          </div>
+          <div className="text-2xl font-mono font-bold text-warning">{analysis.borderline}</div>
         </motion.div>
         <motion.div
           initial={{ opacity: 0, y: 10 }}

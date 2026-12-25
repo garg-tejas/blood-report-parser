@@ -11,12 +11,17 @@ import remarkGfm from "remark-gfm"
 import type { AnalysisResult } from "@/lib/extraction"
 import { buildChatContext, type ViewTest } from "@/lib/view-model"
 
+/** A question handed over by another panel; each request is a new object, so asking the same thing twice works. */
+export interface ChatRequest {
+  question: string
+}
+
 interface ChatDrawerProps {
   testData: AnalysisResult
   selectedTest: ViewTest | null
-  isOpen?: boolean
-  onOpenChange?: (open: boolean) => void
-  initialContext?: string
+  isOpen: boolean
+  onOpenChange: (open: boolean) => void
+  request: ChatRequest | null
 }
 
 const suggestedQuestions = [
@@ -45,11 +50,10 @@ const suggestedQuestions = [
 export default function ChatDrawer({
   testData,
   selectedTest,
-  isOpen: externalIsOpen,
+  isOpen,
   onOpenChange,
-  initialContext
+  request
 }: ChatDrawerProps) {
-  const [internalIsOpen, setInternalIsOpen] = useState(false)
   const [isMaximized, setIsMaximized] = useState(false)
   const [messages, setMessages] = useState<Array<{ role: string; content: string }>>([])
   const [input, setInput] = useState("")
@@ -57,18 +61,12 @@ export default function ChatDrawer({
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  // Use external control if provided, otherwise use internal state
-  const isOpen = externalIsOpen !== undefined ? externalIsOpen : internalIsOpen
-  const setIsOpen = onOpenChange || setInternalIsOpen
-
-  // Handle initial context from external trigger
+  // Keyed on the request alone: reopening the drawer must not replace a draft.
   useEffect(() => {
-    if (initialContext && isOpen) {
-      setInput(initialContext)
-      // Focus the input
-      setTimeout(() => inputRef.current?.focus(), 100)
-    }
-  }, [initialContext, isOpen])
+    if (!request) return
+    setInput(request.question)
+    setTimeout(() => inputRef.current?.focus(), 100)
+  }, [request])
 
   // Scroll to bottom on new messages
   useEffect(() => {
@@ -139,7 +137,7 @@ export default function ChatDrawer({
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
-              onClick={() => setIsOpen(true)}
+              onClick={() => onOpenChange(true)}
               className="relative group flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-primary to-accent text-primary-foreground font-medium shadow-2xl glow-primary"
             >
               {/* Glow effect */}
@@ -164,7 +162,7 @@ export default function ChatDrawer({
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
-            onClick={() => setIsOpen(true)}
+            onClick={() => onOpenChange(true)}
             className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 px-6 py-2 rounded-t-xl bg-card/80 border border-b-0 border-border backdrop-blur-sm hover:bg-card transition-all group"
           >
             <div className="flex items-center gap-2 text-sm text-muted-foreground group-hover:text-foreground transition-colors">
@@ -236,7 +234,7 @@ export default function ChatDrawer({
                       {isMaximized ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                     </button>
                     <button
-                      onClick={() => setIsOpen(false)}
+                      onClick={() => onOpenChange(false)}
                       className="p-2 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                     >
                       <X className="w-4 h-4" />
@@ -324,7 +322,7 @@ export default function ChatDrawer({
                               }`}
                           >
                             {message.role === "assistant" ? (
-                              <div className="prose prose-sm max-w-none prose-p:text-foreground/80 prose-headings:text-foreground prose-strong:text-foreground prose-li:text-foreground/80 prose-a:text-primary">
+                              <div className="prose prose-sm prose-invert max-w-none prose-p:text-foreground/80 prose-headings:text-foreground prose-strong:text-foreground prose-li:text-foreground/80 prose-a:text-primary">
                                 {/* No images: an injected image URL would send report data to another server. */}
                                 <ReactMarkdown remarkPlugins={[remarkGfm]} disallowedElements={["img"]}>{message.content}</ReactMarkdown>
                               </div>

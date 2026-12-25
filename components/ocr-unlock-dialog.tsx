@@ -14,6 +14,23 @@ interface OcrUnlockDialogProps {
 
 const COOLDOWN_STORAGE_KEY = "ocrCooldownUntil"
 
+/** Epoch milliseconds until which the server refuses this browser. Storage can be blocked; the server still enforces the lockout. */
+function storedCooldown(): number {
+  try {
+    return Number(window.sessionStorage.getItem(COOLDOWN_STORAGE_KEY)) || 0
+  } catch {
+    return 0
+  }
+}
+
+function storeCooldown(until: number) {
+  try {
+    window.sessionStorage.setItem(COOLDOWN_STORAGE_KEY, String(until))
+  } catch {
+    // The countdown on screen still runs.
+  }
+}
+
 export function OcrUnlockDialog({ open, onOpenChange, onUnlocked }: OcrUnlockDialogProps) {
   const [passphrase, setPassphrase] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -24,34 +41,16 @@ export function OcrUnlockDialog({ open, onOpenChange, onUnlocked }: OcrUnlockDia
   // Hydrate cooldown from sessionStorage (client-only)
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    if (typeof window === "undefined") return
-    const stored = window.sessionStorage.getItem(COOLDOWN_STORAGE_KEY)
-    if (stored) {
-      const until = Number(stored)
-      const now = Date.now()
-      if (!Number.isNaN(until) && until > now) {
-        setCooldownSeconds(Math.ceil((until - now) / 1000))
-      } else {
-        window.sessionStorage.removeItem(COOLDOWN_STORAGE_KEY)
-      }
-    }
+    const remaining = storedCooldown() - Date.now()
+    if (remaining > 0) setCooldownSeconds(Math.ceil(remaining / 1000))
   }, [])
   /* eslint-enable react-hooks/set-state-in-effect */
 
   // Countdown effect
   useEffect(() => {
     if (cooldownSeconds <= 0) return
-    const id = window.setInterval(() => {
-      setCooldownSeconds((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(id)
-          window.sessionStorage.removeItem(COOLDOWN_STORAGE_KEY)
-          return 0
-        }
-        return prev - 1
-      })
-    }, 1000)
-    return () => window.clearInterval(id)
+    const id = window.setTimeout(() => setCooldownSeconds(cooldownSeconds - 1), 1000)
+    return () => window.clearTimeout(id)
   }, [cooldownSeconds])
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -73,7 +72,6 @@ export function OcrUnlockDialog({ open, onOpenChange, onUnlocked }: OcrUnlockDia
       const data = await res.json().catch(() => ({}))
 
       if (res.ok && data.valid) {
-        window.sessionStorage.removeItem(COOLDOWN_STORAGE_KEY)
         onUnlocked(passphrase)
         setPassphrase("")
         onOpenChange(false)
@@ -81,19 +79,18 @@ export function OcrUnlockDialog({ open, onOpenChange, onUnlocked }: OcrUnlockDia
       }
 
       if (res.status >= 500) {
-        setError(data.error || "Failed to verify phrase. Please try again.")
+        setError(data.error || "Failed to verify the passphrase. Please try again.")
         return
       }
 
       const retryAfter = typeof data.retryAfter === "number" ? data.retryAfter : 60
-      const until = Date.now() + retryAfter * 1000
-      window.sessionStorage.setItem(COOLDOWN_STORAGE_KEY, String(until))
+      storeCooldown(Date.now() + retryAfter * 1000)
       setCooldownSeconds(retryAfter)
 
-      setError("Incorrect phrase. Please wait before trying again.")
+      setError("Incorrect passphrase. Please wait before trying again.")
     } catch (err) {
       console.error("[OcrUnlockDialog] Verification error:", err)
-      setError("Failed to verify phrase. Please try again.")
+      setError("Failed to verify the passphrase. Please try again.")
     } finally {
       setIsSubmitting(false)
     }
@@ -107,10 +104,10 @@ export function OcrUnlockDialog({ open, onOpenChange, onUnlocked }: OcrUnlockDia
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Lock className="w-4 h-4" />
-            Secure processing
+            OCR mode
           </DialogTitle>
           <DialogDescription>
-            Enter your private phrase to enable the secure processing pipeline for your reports.
+            Enter the passphrase to read reports with GLM-OCR. The file goes to Z.ai and its text to Google Gemini.
           </DialogDescription>
         </DialogHeader>
 
@@ -120,7 +117,7 @@ export function OcrUnlockDialog({ open, onOpenChange, onUnlocked }: OcrUnlockDia
               type={showPassword ? "text" : "password"}
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
-              placeholder="Enter secret phrase"
+              placeholder="Passphrase"
               disabled={isDisabled}
               aria-invalid={!!error}
               className="pr-10"
