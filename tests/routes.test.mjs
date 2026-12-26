@@ -115,6 +115,16 @@ test("upstream rate limit, overload and timeout get their own message and a safe
   assert.equal((await analyze(upload())).status, 504)
 })
 
+test("a long quota message keeps its metric and limit in the log but not long tokens", async () => {
+  const metric = "generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20"
+  const token = "QUJD".repeat(10) + "9"
+  const message = `You exceeded your current quota. ${"Check your plan. ".repeat(12)}Quota exceeded for metric: ${metric} ${token}`
+  const { describeError } = await import("../lib/upstream-error.ts")
+  const { GoogleGenerativeAIFetchError } = await import("@google/generative-ai")
+  const { detail } = describeError(new GoogleGenerativeAIFetchError(`[429 Too Many Requests] ${message}`, 429))
+  assert.ok(detail.includes(metric) && !detail.includes(token), detail)
+})
+
 test("the rate limit cannot be dodged with a forged X-Forwarded-For", async () => {
   const statuses = []
   for (let i = 0; i < 4; i++) statuses.push((await analyze(upload({ ip: `6.6.6.${i}, 203.0.113.7` }))).status)

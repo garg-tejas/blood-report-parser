@@ -10,7 +10,7 @@ import { UpstreamError } from "./retry.ts"
 
 export type UpstreamKind = "rate_limit" | "overload" | "timeout" | "network" | "blocked" | "rejected" | "internal"
 
-const MAX_DETAIL_CHARS = 200
+const MAX_DETAIL_CHARS = 600
 
 /** A provider message can echo parts of the request, so quoted text, long tokens and our keys are removed. */
 function redact(message: string): string {
@@ -22,7 +22,8 @@ function redact(message: string): string {
     .replace(/\s+/g, " ")
     .replace(/(["'`]).*?\1/g, "[quoted]")
     .replace(/["'`].*$/, "[quoted]")
-    .replace(/AIza[\w-]+|[A-Za-z0-9+/_=-]{32,}/g, "[redacted]")
+    // A long run with a digit looks like a token or file data; quota metric names have no digit and stay.
+    .replace(/AIza[\w-]+|(?=[A-Za-z+/_=-]*\d)[A-Za-z0-9+/_=-]{32,}/g, "[redacted]")
     .slice(0, MAX_DETAIL_CHARS)
 }
 
