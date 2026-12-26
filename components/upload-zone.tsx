@@ -162,7 +162,7 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
         </AnimatePresence>
 
         <div className="relative z-10 flex flex-col items-center gap-6">
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="wait" initial={false}>
             {isProcessing ? (
               <motion.div
                 key="processing"

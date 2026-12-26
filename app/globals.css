@@ -154,6 +154,30 @@ h1, h2, h3 {
   animation: pulse-life 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+/* Entrance of the upload page. CSS, so the text does not wait for the scripts to become visible. */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(20px); }
+}
+
+@keyframes pop {
+  from { opacity: 0; transform: scale(0); }
+}
+
+/* No fade for the headline and intro: the browser does not count text as painted while it is transparent. */
+@keyframes slide {
+  from { transform: translateY(20px); }
+}
+
+.rise { animation: rise 0.5s ease-out backwards; }
+.pop { animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+.slide { animation: slide 0.5s ease-out; }
+
+/* On their own layer, the looping animations do not restyle the page on every frame. */
+.pulse-life,
+.animate-pulse {
+  will-change: transform, opacity;
+}
+
 /*
  * Breathing glows. The shadow is painted once on a pseudo-element and only its opacity animates:
  * animating box-shadow itself repaints on every frame and makes scrolling stutter.
@@ -179,6 +203,7 @@ h1, h2, h3 {
   border-radius: inherit;
   pointer-events: none;
   opacity: 0;
+  will-change: opacity;
 }
 
 .breathe-glow::after {
@@ -371,6 +396,7 @@ h1, h2, h3 {
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }

@@ -212,9 +212,12 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
         <motion.div
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary/20 to-accent/20 mx-auto mb-3 flex items-center justify-center border border-border pulse-life"
+          className="w-14 h-14 mx-auto mb-3"
         >
-          <Activity className="w-7 h-7 text-primary" />
+          {/* pulses on its own element: sharing one with the entrance animation restyles every frame */}
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center border border-border pulse-life">
+            <Activity className="w-7 h-7 text-primary" />
+          </div>
         </motion.div>
         <h3 className="text-lg font-serif font-medium text-foreground mb-1">Health Overview</h3>
         <p className="text-xs text-muted-foreground">

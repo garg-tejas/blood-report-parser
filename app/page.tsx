@@ -1,13 +1,10 @@
 "use client"
 
 import { useState, useCallback, useEffect } from "react"
+import dynamic from "next/dynamic"
 import { motion, AnimatePresence } from "framer-motion"
 import UploadZone from "@/components/upload-zone"
-import ResultsPanel from "@/components/results-panel"
-import InsightsPanel from "@/components/insights-panel"
-import ChatDrawer, { type ChatRequest } from "@/components/chat-drawer"
-import ExportModal from "@/components/export-modal"
-import MobileInsightsSheet from "@/components/mobile-insights-sheet"
+import type { ChatRequest } from "@/components/chat-drawer"
 import {
   Upload, Download, Activity, Shield,
   HeartPulse, FileText,
@@ -17,6 +14,13 @@ import { OcrUnlockDialog } from "@/components/ocr-unlock-dialog"
 import type { AnalysisResult } from "@/lib/extraction"
 import { clearResult, loadResult, saveResult } from "@/lib/saved-results"
 import type { ViewTest } from "@/lib/view-model"
+
+// Only needed once there is a report, so the upload page does not download or run them.
+const ResultsPanel = dynamic(() => import("@/components/results-panel"), { ssr: false })
+const InsightsPanel = dynamic(() => import("@/components/insights-panel"), { ssr: false })
+const ChatDrawer = dynamic(() => import("@/components/chat-drawer"), { ssr: false })
+const ExportModal = dynamic(() => import("@/components/export-modal"), { ssr: false })
+const MobileInsightsSheet = dynamic(() => import("@/components/mobile-insights-sheet"), { ssr: false })
 
 function OrganicBlob({ className, delay = 0 }: { className?: string; delay?: number }) {
   return (
@@ -195,7 +199,8 @@ export default function Home() {
 
       {/* Main Content */}
       <div className="pt-14 md:pt-16 relative z-10">
-        <AnimatePresence mode="wait">
+        {/* initial={false}: the server-rendered page must be visible before the scripts run */}
+        <AnimatePresence mode="wait" initial={false}>
           {step === "upload" && (
             <motion.div
               key="upload"
@@ -209,42 +214,34 @@ export default function Home() {
                 <div className="max-w-4xl mx-auto">
                   {/* Main hero content */}
                   <div className="text-center mb-12 md:mb-16 relative">
-                    <motion.div
-                      initial={{ opacity: 0, scale: 0 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ delay: 0.2, type: "spring" }}
-                      className="w-20 h-20 mx-auto mb-8 rounded-2xl bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center border border-primary/20 pulse-life"
+                    <div
+                      className="pop w-20 h-20 mx-auto mb-8"
+                      style={{ animationDelay: "0.2s" }}
                     >
-                      <HeartPulse className="w-10 h-10 text-primary" />
-                    </motion.div>
+                      <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center border border-primary/20 pulse-life">
+                        <HeartPulse className="w-10 h-10 text-primary" />
+                      </div>
+                    </div>
 
-                    <motion.h1
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.3 }}
-                      className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-serif font-medium mb-6 leading-[1.1] tracking-tight"
+                    <h1
+                      className="slide text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-serif font-medium mb-6 leading-[1.1] tracking-tight"
                     >
                       <span className="text-foreground">Understand Your</span>
                       <br />
                       <span className="text-gradient-primary">Blood Report</span>
-                    </motion.h1>
+                    </h1>
 
-                    <motion.p
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.4 }}
-                      className="text-base md:text-lg text-muted-foreground max-w-xl mx-auto leading-relaxed mb-10"
+                    <p
+                      className="slide text-base md:text-lg text-muted-foreground max-w-xl mx-auto leading-relaxed mb-10"
                     >
                       Upload your lab results and instantly understand what each biomarker means.
                       Get personalized insights to take control of your health.
-                    </motion.p>
+                    </p>
 
                     {/* Trust indicators */}
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.5 }}
-                      className="flex flex-wrap items-center justify-center gap-6 md:gap-8 text-sm text-muted-foreground"
+                    <div
+                      className="rise flex flex-wrap items-center justify-center gap-6 md:gap-8 text-sm text-muted-foreground"
+                      style={{ animationDelay: "0.5s" }}
                     >
                       <div className="flex items-center gap-2">
                         <div className="w-8 h-8 rounded-lg bg-success/10 flex items-center justify-center">
@@ -264,27 +261,24 @@ export default function Home() {
                         </div>
                         <span>No Data Stored</span>
                       </div>
-                    </motion.div>
+                    </div>
                   </div>
 
                   {/* Upload Zone */}
-                  <motion.div
-                    initial={{ opacity: 0, y: 30 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.6 }}
+                  <div
+                    className="rise"
+                    style={{ animationDelay: "0.6s" }}
                   >
                     <UploadZone
                       onUploadComplete={handleUploadComplete}
                       ocrPassphrase={ocrPassphrase}
                     />
-                  </motion.div>
+                  </div>
 
                   {/* How it works section */}
-                  <motion.div
-                    initial={{ opacity: 0, y: 30 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.7 }}
-                    className="mt-16 md:mt-24"
+                  <div
+                    className="rise mt-16 md:mt-24"
+                    style={{ animationDelay: "0.7s" }}
                   >
                     <div className="text-center mb-10">
                       <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-widest mb-3">
@@ -314,12 +308,10 @@ export default function Home() {
                           step: "03"
                         },
                       ].map((feature, index) => (
-                        <motion.div
+                        <div
                           key={index}
-                          initial={{ opacity: 0, y: 20 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: 0.8 + index * 0.1 }}
-                          className="group relative"
+                          className="rise group relative"
+                          style={{ animationDelay: `${0.8 + index * 0.1}s` }}
                         >
                           <div className="relative p-6 rounded-2xl card-warm hover-lift">
                             <div className="absolute top-4 right-4 text-5xl font-serif font-light text-primary/10">
@@ -332,17 +324,15 @@ export default function Home() {
                             <h4 className="font-serif font-medium text-lg text-foreground mb-2">{feature.title}</h4>
                             <p className="text-sm text-muted-foreground leading-relaxed">{feature.description}</p>
                           </div>
-                        </motion.div>
+                        </div>
                       ))}
                     </div>
-                  </motion.div>
+                  </div>
 
                   {/* Bottom note */}
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: 1.1 }}
-                    className="mt-16 text-center pb-8"
+                  <div
+                    className="rise mt-16 text-center pb-8"
+                    style={{ animationDelay: "1.1s" }}
                   >
                     <p className="text-sm text-muted-foreground/60 max-w-md mx-auto">
                       Your report is never stored on our servers.
@@ -352,7 +342,7 @@ export default function Home() {
                       to Google Gemini for extraction (OCR mode sends it to Z.ai, and the text to Gemini), and chat questions are sent to
                       Gemini with your results. Results stay in this browser for up to 24 hours. This is not medical advice.
                     </p>
-                  </motion.div>
+                  </div>
                 </div>
               </div>
             </motion.div>
