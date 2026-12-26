@@ -55,7 +55,7 @@ export default function ChatDrawer({
   request
 }: ChatDrawerProps) {
   const [isMaximized, setIsMaximized] = useState(false)
-  const [messages, setMessages] = useState<Array<{ role: string; content: string }>>([])
+  const [messages, setMessages] = useState<Array<{ role: string; content: string; failed?: boolean }>>([])
   const [input, setInput] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -94,7 +94,7 @@ export default function ChatDrawer({
         body: JSON.stringify({
           message: messageContent,
           context: buildChatContext(testData.tests, testData.skipped_names, selectedTest),
-          history: messages.slice(-6),
+          history: messages.filter((m) => !m.failed).slice(-6),
         }),
       })
 
@@ -106,6 +106,7 @@ export default function ChatDrawer({
         ...prev,
         {
           role: "assistant",
+          failed: true,
           content: error instanceof Error ? error.message : "I ran into an error. Please try again.",
         },
       ])
@@ -126,13 +127,14 @@ export default function ChatDrawer({
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 100, opacity: 0, scale: 0.8 }}
             transition={{ type: "spring", damping: 25, stiffness: 300 }}
-            className="fixed bottom-6 right-6 z-40"
+            className="fixed bottom-6 right-4 sm:right-6 z-40"
           >
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               onClick={() => onOpenChange(true)}
-              className="relative group flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-primary to-accent text-primary-foreground font-medium shadow-2xl glow-primary"
+              aria-label="Ask Health Assistant"
+              className="relative group flex items-center gap-3 p-2 sm:px-5 sm:py-3.5 rounded-2xl bg-gradient-to-r from-primary to-accent text-primary-foreground font-medium shadow-2xl glow-primary"
             >
               <div className="absolute inset-0 rounded-2xl bg-gradient-to-r from-primary to-accent opacity-0 group-hover:opacity-50 blur-xl transition-opacity" />
 
@@ -140,8 +142,8 @@ export default function ChatDrawer({
                 <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
                   <MessageCircle className="w-4 h-4" />
                 </div>
-                <span className="text-sm">Ask Health Assistant</span>
-                <div className="w-2 h-2 bg-success rounded-full animate-pulse" />
+                <span className="hidden sm:inline text-sm">Ask Health Assistant</span>
+                <div className="hidden sm:block w-2 h-2 bg-success rounded-full animate-pulse" />
               </div>
             </motion.button>
           </motion.div>
@@ -156,7 +158,7 @@ export default function ChatDrawer({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
             onClick={() => onOpenChange(true)}
-            className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 px-6 py-2 rounded-t-xl bg-card/80 border border-b-0 border-border backdrop-blur-sm hover:bg-card transition-all group"
+            className="hidden sm:block fixed bottom-0 left-1/2 -translate-x-1/2 z-30 px-6 py-2 rounded-t-xl bg-card/80 border border-b-0 border-border backdrop-blur-sm hover:bg-card transition-all group"
           >
             <div className="flex items-center gap-2 text-sm text-muted-foreground group-hover:text-foreground transition-colors">
               <ChevronUp className="w-4 h-4" />
@@ -222,12 +224,14 @@ export default function ChatDrawer({
                     )}
                     <button
                       onClick={() => setIsMaximized(!isMaximized)}
+                      aria-label={isMaximized ? "Shrink chat" : "Enlarge chat"}
                       className="p-2 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                     >
                       {isMaximized ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                     </button>
                     <button
                       onClick={() => onOpenChange(false)}
+                      aria-label="Close chat"
                       className="p-2 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                     >
                       <X className="w-4 h-4" />
@@ -311,10 +315,15 @@ export default function ChatDrawer({
                           <div
                             className={`max-w-[80%] p-4 rounded-2xl ${message.role === "user"
                               ? "bg-primary/20 border border-primary/30"
-                              : "bg-muted/50 border border-border"
+                              : message.failed
+                                ? "bg-danger/10 border border-danger/30"
+                                : "bg-muted/50 border border-border"
                               }`}
+                            role={message.failed ? "alert" : undefined}
                           >
-                            {message.role === "assistant" ? (
+                            {message.failed ? (
+                              <p className="text-sm text-danger">{message.content}</p>
+                            ) : message.role === "assistant" ? (
                               <div className="prose prose-sm prose-invert max-w-none prose-p:text-foreground/80 prose-headings:text-foreground prose-strong:text-foreground prose-li:text-foreground/80 prose-a:text-primary">
                                 {/* No images: an injected image URL would send report data to another server. */}
                                 <ReactMarkdown remarkPlugins={[remarkGfm]} disallowedElements={["img"]}>{message.content}</ReactMarkdown>

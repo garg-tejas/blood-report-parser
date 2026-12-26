@@ -73,6 +73,7 @@ export default function MobileInsightsSheet({
                 </div>
                 <button
                   onClick={onClose}
+                  aria-label="Close insights"
                   className="p-2 rounded-lg hover:bg-muted transition-colors text-muted-foreground"
                 >
                   <X className="w-5 h-5" />

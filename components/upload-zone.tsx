@@ -142,6 +142,7 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
           ${isDragging ? "border-primary bg-primary/5 scale-[1.01]" : "border-border hover:border-primary/50"}
           ${isProcessing ? "pointer-events-none" : "cursor-pointer hover:bg-card/50"}
           ${error ? "border-danger/50" : ""}
+          has-[button:focus-visible]:border-primary
           card-warm
         `}
       >
@@ -282,7 +283,10 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
                   </motion.h3>
                   <p className="text-muted-foreground text-sm">
                     Drag and drop or{" "}
-                    <span className="text-primary font-medium hover:underline">click to browse</span>
+                    {/* The keyboard way in: its click bubbles to the drop zone, which opens the file picker. */}
+                    <button type="button" className="text-primary font-medium hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
+                      click to browse
+                    </button>
                   </p>
                 </div>
 
@@ -303,6 +307,7 @@ export default function UploadZone({ onUploadComplete, ocrPassphrase }: UploadZo
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
+                role="alert"
                 className="px-4 py-3 rounded-xl bg-danger/10 border border-danger/30 text-danger text-sm"
               >
                 {error}

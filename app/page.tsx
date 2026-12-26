@@ -158,6 +158,7 @@ export default function Home() {
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => setExportOpen(true)}
+                  aria-label="Export"
                   className="px-3 md:px-4 py-2 rounded-xl bg-secondary hover:bg-secondary/80 border border-border transition-all flex items-center gap-2 text-sm"
                 >
                   <Download className="w-4 h-4" />
@@ -169,6 +170,7 @@ export default function Home() {
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={handleReset}
+                  aria-label="New Report"
                   className="px-3 md:px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground transition-all flex items-center gap-2 text-sm shadow-lg glow-primary"
                 >
                   <Upload className="w-4 h-4" />
@@ -259,7 +261,7 @@ export default function Home() {
                         <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
                           <Shield className="w-4 h-4 text-primary" />
                         </div>
-                        <span>No Data Stored</span>
+                        <span>Not Saved on Our Servers</span>
                       </div>
                     </div>
                   </div>
@@ -335,12 +337,13 @@ export default function Home() {
                     style={{ animationDelay: "1.1s" }}
                   >
                     <p className="text-sm text-muted-foreground/60 max-w-md mx-auto">
-                      Your report is never stored on our servers.
+                      Our server does not save your report or its results.
                     </p>
                     <p className="text-sm text-muted-foreground/80 max-w-md mx-auto mt-3">
                       In on-device mode the image never leaves your browser. In the default AI mode the file is sent
                       to Google Gemini for extraction (OCR mode sends it to Z.ai, and the text to Gemini), and chat questions are sent to
-                      Gemini with your results. Results stay in this browser for up to 24 hours. This is not medical advice.
+                      Gemini with your results. Your latest results are also saved in this browser so they survive a reload. They expire after 24 hours,
+                      and New Report removes them straight away. This is not medical advice.
                     </p>
                   </div>
                 </div>
@@ -363,7 +366,7 @@ export default function Home() {
                 transition={{ delay: 0.1 }}
                 className="w-full lg:w-[60%] overflow-y-auto scrollbar-thin"
               >
-                <div className="px-4 md:px-6 py-6">
+                <div className="px-4 md:px-6 pt-6 pb-28 lg:pb-6">
                   <ResultsPanel
                     data={testData}
                     onAskAI={handleAskAI}
@@ -443,7 +446,8 @@ export default function Home() {
           initial={{ opacity: 0, scale: 0.8 }}
           animate={{ opacity: 1, scale: 1 }}
           onClick={() => setMobileInsightsOpen(true)}
-          className="fixed bottom-24 left-6 z-30 lg:hidden w-12 h-12 rounded-2xl bg-card border border-border shadow-lg flex items-center justify-center hover:scale-105 transition-transform"
+          aria-label="Open insights"
+          className="fixed bottom-6 left-4 sm:bottom-24 sm:left-6 z-30 lg:hidden w-12 h-12 rounded-2xl bg-card border border-border shadow-lg flex items-center justify-center hover:scale-105 transition-transform"
         >
           <Info className="w-5 h-5 text-primary" />
         </motion.button>
