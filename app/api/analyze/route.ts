@@ -7,6 +7,7 @@ import { checkOcrPassphrase } from "@/lib/ocr-access"
 import { consumeRateLimit } from "@/lib/rate-limit"
 import { getClientIp } from "@/lib/client-ip"
 import { positiveInt } from "@/lib/env"
+import { clientFailure, logLine } from "@/lib/upstream-error"
 
 const RATE_LIMIT = positiveInt(process.env.ANALYZE_RATE_LIMIT, 10)
 const RATE_WINDOW_MS = 60_000
@@ -77,8 +78,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(parseExtraction(responseText))
   } catch (error) {
     if (error instanceof ExtractionError) return fail(error.message, 422)
-    // Report contents are medical data: log the failure class, never the payload.
-    console.error("[analyze] failed:", error instanceof Error ? error.name : "unknown")
-    return fail("Failed to analyze the file. Please try again.", 500)
+    // Report contents are medical data: the log line carries the failure class and a redacted provider message.
+    console.error("[analyze] failed:", logLine(error))
+    const { message, status } = clientFailure(error, "Failed to analyze the file. Please try again.")
+    return fail(message, status)
   }
 }

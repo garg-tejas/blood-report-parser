@@ -34,7 +34,7 @@ flowchart LR
 
 Two interchangeable paths run behind `POST /api/analyze`:
 
-- **Vision mode (default):** the file goes to a Gemini multimodal model with a structured-JSON extraction prompt, a response schema and temperature 0.
+- **Vision mode (default):** the file goes to a Gemini multimodal model with a structured-JSON extraction prompt, a response schema and low thinking.
 - **OCR mode (passphrase-gated):** GLM-OCR layout parsing produces markdown and HTML tables, and a Gemini text model extracts the rows. OCR calls retry with exponential backoff on 429, 5xx and network errors. Gemini calls use the same policy, and a deadline stops retries from outliving the request.
 
 A third path never calls the server:

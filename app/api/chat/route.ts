@@ -4,6 +4,7 @@ import { buildChatPrompt, type ChatTurn } from "@/lib/prompts"
 import { consumeRateLimit } from "@/lib/rate-limit"
 import { getClientIp } from "@/lib/client-ip"
 import { positiveInt } from "@/lib/env"
+import { clientFailure, logLine } from "@/lib/upstream-error"
 
 const MAX_MESSAGE_CHARS = 2000
 const MAX_CONTEXT_CHARS = 20000
@@ -49,7 +50,8 @@ export async function POST(request: NextRequest) {
     const prompt = buildChatPrompt(message, context, parseHistory(body?.history))
     return NextResponse.json({ response: await answerQuestion(prompt, Date.now() + BUDGET_MS) })
   } catch (error) {
-    console.error("[chat] failed:", error instanceof Error ? error.name : "unknown")
-    return fail("Failed to generate response. Please try again.", 500)
+    console.error("[chat] failed:", logLine(error))
+    const { message, status } = clientFailure(error, "Failed to generate response. Please try again.")
+    return fail(message, status)
   }
 }

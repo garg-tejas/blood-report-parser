@@ -1,8 +1,9 @@
 import "server-only"
-import { GoogleGenerativeAI, SchemaType, type Part, type ResponseSchema } from "@google/generative-ai"
+import { GoogleGenerativeAI, SchemaType, type GenerationConfig, type Part, type ResponseSchema } from "@google/generative-ai"
 import { CATEGORIES } from "./analytes.ts"
 import { CHAT_INSTRUCTIONS, EXTRACTION_INSTRUCTIONS, buildTextExtractionPrompt } from "./prompts.ts"
 import { withRetry } from "./retry.ts"
+import { logLine } from "./upstream-error.ts"
 
 const TIMEOUT_MS = 45_000
 
@@ -40,16 +41,19 @@ async function generate(
   json: boolean,
 ): Promise<string> {
   const client = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "")
-  const generationConfig = json
-    ? { temperature: 0, responseMimeType: "application/json", responseSchema: EXTRACTION_SCHEMA }
-    : undefined
+  // Gemini 3 and later think at "medium" unless told otherwise, which is slow enough to outlast the request.
+  // 2.x models reject thinkingLevel. The SDK predates the field but sends the config through as it is.
+  const generationConfig: GenerationConfig & { thinkingConfig?: { thinkingLevel: "low" } } = {
+    ...(!model.startsWith("gemini-2") && { thinkingConfig: { thinkingLevel: "low" } }),
+    ...(json && { responseMimeType: "application/json", responseSchema: EXTRACTION_SCHEMA }),
+  }
   return withRetry(
     async () => {
       const timeout = Math.max(1, Math.min(TIMEOUT_MS, deadline - Date.now()))
       const generator = client.getGenerativeModel({ model, systemInstruction, generationConfig }, { timeout })
       return (await generator.generateContent(parts)).response.text()
     },
-    { deadline },
+    { deadline, onRetry: (error) => console.warn("[gemini] retrying:", logLine(error)) },
   )
 }
 

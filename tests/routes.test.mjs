@@ -52,7 +52,7 @@ test("vision mode returns validated rows and corrects a wrong model label", asyn
   assert.equal(body.tests[0].status, "Low")
   assert.deepEqual(body.summary, { total: 1, normal: 0, abnormal: 1 })
   assert.equal(calls[0].body.generationConfig.responseMimeType, "application/json")
-  assert.equal(calls[0].body.generationConfig.temperature, 0)
+  assert.deepEqual(calls[0].body.generationConfig.thinkingConfig, { thinkingLevel: "low" })
 })
 
 test("uploads are refused by size and by content", async () => {
@@ -92,6 +92,27 @@ test("provider failures leak neither report text to the logs nor details to the 
   upstream = () => Response.json({ layout: SECRET })
   assert.equal((await analyze(upload({ fields: { ocrEnabled: "true", passphrase: "open-sesame" } }))).status, 422)
   assert.ok(!logs.join("\n").includes(SECRET), logs.join("\n"))
+})
+
+test("upstream rate limit, overload and timeout get their own message and a safe log line", async () => {
+  // Retries back off with real timers, so run them at once.
+  const realTimeout = globalThis.setTimeout
+  mock.method(globalThis, "setTimeout", (fn, ms) => realTimeout(fn, ms > 4000 ? ms : 0))
+  const echoed = `Quota exceeded for test-gemini on "${SECRET}"`
+  for (const [code, status, pattern] of [[429, 429, /usage limit/], [503, 503, /overloaded/], [504, 504, /too long/], [400, 500, /Failed to generate/]]) {
+    logs = []
+    upstream = () => Response.json({ error: { message: echoed, details: [{ reason: SECRET }] } }, { status: code })
+    const res = await chat(json("/api/chat", { message: SECRET }))
+    assert.equal(res.status, status)
+    assert.match((await res.json()).error, pattern)
+    const logged = logs.join("\n")
+    assert.ok(logged.includes(`status=${code}`) && logged.includes("Quota exceeded"), logged)
+    assert.ok(!logged.includes(SECRET) && !logged.includes("test-gemini"), logged)
+  }
+  upstream = () => {
+    throw new DOMException("This operation was aborted", "AbortError")
+  }
+  assert.equal((await analyze(upload())).status, 504)
 })
 
 test("the rate limit cannot be dodged with a forged X-Forwarded-For", async () => {

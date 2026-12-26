@@ -23,11 +23,12 @@ interface RetryOptions {
   deadline: number
   sleep?: (ms: number) => Promise<unknown>
   now?: () => number
+  onRetry?: (error: unknown) => void
 }
 
 export async function withRetry<T>(
   attempt: () => Promise<T>,
-  { deadline, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = Date.now }: RetryOptions,
+  { deadline, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = Date.now, onRetry }: RetryOptions,
 ): Promise<T> {
   for (let i = 0; ; i++) {
     try {
@@ -35,6 +36,7 @@ export async function withRetry<T>(
     } catch (error) {
       const delay = DELAYS_MS[i]
       if (delay === undefined || !isRetryable(error) || now() + delay >= deadline) throw error
+      onRetry?.(error)
       await sleep(delay)
     }
   }
