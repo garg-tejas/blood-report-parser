@@ -154,36 +154,46 @@ h1, h2, h3 {
   animation: pulse-life 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-/* Gentle breathing glow */
-@keyframes breathe-glow {
+/*
+ * Breathing glows. The shadow is painted once on a pseudo-element and only its opacity animates:
+ * animating box-shadow itself repaints on every frame and makes scrolling stutter.
+ */
+@keyframes breathe {
   0%, 100% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--color-primary) 0%, transparent);
+    opacity: 0;
   }
   50% {
-    box-shadow: 0 0 20px 5px color-mix(in oklch, var(--color-primary) 15%, transparent);
+    opacity: 1;
   }
 }
 
-.breathe-glow {
-  animation: breathe-glow 4s ease-in-out infinite;
+.breathe-glow,
+.breathe-danger {
+  position: relative;
+}
+
+.breathe-glow::after,
+.breathe-danger::after {
+  content: '';
+  position: absolute;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.breathe-glow::after {
+  inset: 0;
+  box-shadow: 0 0 20px 5px color-mix(in oklch, var(--color-primary) 15%, transparent);
+  animation: breathe 4s ease-in-out infinite;
 }
 
 /* Abnormal value breathing - more urgent */
-@keyframes breathe-danger {
-  0%, 100% {
-    box-shadow:
-      0 0 0 0 color-mix(in oklch, var(--color-danger) 0%, transparent),
-      inset 0 0 0 1px color-mix(in oklch, var(--color-danger) 30%, transparent);
-  }
-  50% {
-    box-shadow:
-      0 0 25px 8px color-mix(in oklch, var(--color-danger) 20%, transparent),
-      inset 0 0 0 1px color-mix(in oklch, var(--color-danger) 50%, transparent);
-  }
-}
-
-.breathe-danger {
-  animation: breathe-danger 2.5s ease-in-out infinite;
+.breathe-danger::after {
+  inset: -1px;
+  box-shadow:
+    0 0 25px 8px color-mix(in oklch, var(--color-danger) 20%, transparent),
+    inset 0 0 0 1px color-mix(in oklch, var(--color-danger) 50%, transparent);
+  animation: breathe 2.5s ease-in-out infinite;
 }
 
 /* ============================================
@@ -366,8 +376,8 @@ h1, h2, h3 {
   }
 
   .pulse-life,
-  .breathe-glow,
-  .breathe-danger {
+  .breathe-glow::after,
+  .breathe-danger::after {
     animation: none;
   }
 }

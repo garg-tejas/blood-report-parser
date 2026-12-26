@@ -1,6 +1,6 @@
 "use client"
 
-import { motion, AnimatePresence } from "framer-motion"
+import { motion } from "framer-motion"
 import {
   TrendingUp, TrendingDown, Users, Heart, Activity,
   AlertCircle, CheckCircle, Lightbulb, BookOpen, ChevronRight,
@@ -159,7 +159,7 @@ function RangeIndicator({ test }: { test: Test }) {
         <motion.div
           initial={{ left: "0%", scale: 0 }}
           animate={{ left: `${geometry.marker}%`, scale: 1 }}
-          transition={{ duration: 0.6, ease: "easeOut", delay: 0.2 }}
+          transition={{ duration: 0.3, ease: "easeOut" }}
           className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-10"
         >
           <div className={`w-4 h-4 rounded-full shadow-lg ring-2 ring-background ${status === "normal" ? "bg-success" : status === "borderline" ? "bg-warning" : "bg-danger"
@@ -212,7 +212,6 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
         <motion.div
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          transition={{ delay: 0.1 }}
           className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary/20 to-accent/20 mx-auto mb-3 flex items-center justify-center border border-border pulse-life"
         >
           <Activity className="w-7 h-7 text-primary" />
@@ -228,7 +227,6 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
           className="p-3 rounded-xl bg-success/10 border border-success/20"
         >
           <div className="flex items-center gap-2 mb-1">
@@ -240,7 +238,6 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.18 }}
           className="p-3 rounded-xl bg-warning/10 border border-warning/20"
         >
           <div className="flex items-center gap-2 mb-1">
@@ -252,7 +249,6 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
           className={`p-3 rounded-xl border ${analysis.abnormal > 0
             ? "bg-danger/10 border-danger/20"
             : "bg-muted/30 border-border"
@@ -272,7 +268,6 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.25 }}
         className="p-4 rounded-xl bg-card border border-border"
       >
         <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">By Category</h4>
@@ -285,7 +280,6 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
                 key={cat}
                 initial={{ opacity: 0, x: -10 }}
                 animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.3 + idx * 0.05 }}
                 className="flex items-center justify-between py-1.5"
               >
                 <div className="flex items-center gap-2">
@@ -311,7 +305,6 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
           className="p-4 rounded-xl bg-danger/5 border border-danger/20"
         >
           <h4 className="text-xs font-medium text-danger/80 uppercase tracking-wider mb-3 flex items-center gap-2">
@@ -341,7 +334,6 @@ function HealthSummary({ allData }: { allData: AnalysisResult }) {
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.5 }}
         className="p-4 rounded-xl bg-gradient-to-br from-primary/10 to-accent/10 border border-primary/20"
       >
         <div className="flex items-start gap-3">
@@ -400,7 +392,6 @@ function TestDetails({ test, onAskAI }: { test: Test; onAskAI?: (context: string
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
           className="p-4 rounded-xl bg-card border border-border"
         >
           <div className="flex items-center gap-2 mb-2">
@@ -415,7 +406,6 @@ function TestDetails({ test, onAskAI }: { test: Test; onAskAI?: (context: string
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.15 }}
         className={`p-4 rounded-xl border ${test.status === "normal"
           ? "bg-success/5 border-success/20"
           : test.status === "borderline"
@@ -466,7 +456,6 @@ function TestDetails({ test, onAskAI }: { test: Test; onAskAI?: (context: string
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
           className="p-4 rounded-xl bg-card border border-border"
         >
           <div className="flex items-center gap-2 mb-3">
@@ -489,7 +478,6 @@ function TestDetails({ test, onAskAI }: { test: Test; onAskAI?: (context: string
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
           className="p-4 rounded-xl bg-card border border-border"
         >
           <div className="flex items-center gap-2 mb-3">
@@ -513,7 +501,6 @@ function TestDetails({ test, onAskAI }: { test: Test; onAskAI?: (context: string
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
         className="p-4 rounded-xl bg-gradient-to-r from-primary/20 to-accent/20 border border-primary/30"
       >
         <div className="flex items-start gap-3">
@@ -571,29 +558,15 @@ export default function InsightsPanel({ selectedTest, hoveredTest, allData, onAs
         </motion.div>
       )}
 
-      <AnimatePresence mode="wait">
-        {activeTest ? (
-          <motion.div
-            key={activeTest.id}
-            initial={{ opacity: 0, x: 10 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -10 }}
-            transition={{ duration: 0.2 }}
-          >
-            <TestDetails test={activeTest} onAskAI={onAskAI} />
-          </motion.div>
-        ) : (
-          <motion.div
-            key="summary"
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 10 }}
-            transition={{ duration: 0.2 }}
-          >
-            <HealthSummary allData={allData} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Fade in only: waiting for the previous view to exit made the panel trail the cursor. */}
+      <motion.div
+        key={activeTest?.id ?? "summary"}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.12 }}
+      >
+        {activeTest ? <TestDetails test={activeTest} onAskAI={onAskAI} /> : <HealthSummary allData={allData} />}
+      </motion.div>
     </div>
   )
 }
